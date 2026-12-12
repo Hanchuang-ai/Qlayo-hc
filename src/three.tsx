@@ -306,19 +306,21 @@ function LimitOutline({outline,unit,selected}:{outline:{x:number;z:number}[];uni
    dashSize={unit*6} gapSize={unit*3} depthTest={false} depthWrite={false} toneMapped={false}/>
  </lineLoop>;
 }
-function PlanShade({zones}:{zones:readonly {points:{x:number;z:number}[]}[]}) {
+function PlanShade({zones,overRaster=false}:{zones:readonly {points:{x:number;z:number}[]}[] ;overRaster?:boolean}) {
   // One draw call even when a parapet has many time envelopes.
   const vertices=useMemo(()=>{
     const coords:number[]=[];
     for(const {points} of zones)for(let i=1;i<points.length-1;i++){
-      for(const p of [points[0],points[i],points[i+1]])coords.push(p.x,.025,p.z);
+      for(const p of [points[0],points[i],points[i+1]])coords.push(p.x,.05,p.z);
     }
     return new Float32Array(coords);
   },[zones]);
   return <mesh renderOrder={100} raycast={()=>null}>
     <bufferGeometry><bufferAttribute attach="attributes-position" args={[vertices,3]}/></bufferGeometry>
-    {/* Use a single tint for overlapping time slices, without washing out dark modules. */}
-    <meshBasicMaterial color="#e0e4e8" transparent blending={THREE.CustomBlending} blendEquation={THREE.MinEquation} depthTest={false} depthWrite={false} toneMapped={false} side={THREE.DoubleSide}/>
+    {/* On pale roofs MinEquation avoids dark stacking without tinting modules; over dark aerial photos use stencil deduplication below modules (y=0.2). */}
+    {overRaster
+      ?<meshBasicMaterial key="raster" color="#0f172a" transparent opacity={0.26} depthTest depthWrite={false} stencilWrite stencilRef={1} stencilFunc={THREE.NotEqualStencilFunc} stencilZPass={THREE.ReplaceStencilOp} toneMapped={false} side={THREE.DoubleSide}/>
+      :<meshBasicMaterial key="solid" color="#e0e4e8" transparent blending={THREE.CustomBlending} blendEquation={THREE.MinEquation} depthTest={false} depthWrite={false} toneMapped={false} side={THREE.DoubleSide}/>}
   </mesh>;
 }
 function makeTopCells(){
@@ -899,7 +901,7 @@ function Scene(input: ViewProps) {
       {!stress && props.mode === "top" && hasRaster && base && <Suspense fallback={null}><BaseImagePlane base={base} view={pdfView} pixels={base.visible!==false&&base.opacity!==0?size.width:0} visible={showRaster} opacity={(clean&&base.opacity===0?1:base.opacity)??1}/></Suspense>}
       {!stress&&props.mode==='3d'&&!!props.winterCheck?.length&&<WinterCheckOutline points={props.winterCheck}/>}
       {/* Engineering exclusion polygons belong to the plan; 3D receives actual light shadows. */}
-      {!stress && !drawing && props.mode==='top' && !!props.shadowZones?.length && <PlanShade zones={props.shadowZones}/>}
+      {!stress && !drawing && props.mode==='top' && !!props.shadowZones?.length && <PlanShade zones={props.shadowZones} overRaster={showRaster && !opaquePlan}/>}
       {showGuides && (
         <>
           {sites.filter(r=>(!clean||!r.carport)&&(!drawing||r.id!==props.editingSiteId)).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{props.mode==='top'&&drawing&&<mesh position={[0,.035,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:'#1478db'} transparent opacity={r.shadingOnly?.18:.10} depthWrite={false} toneMapped={false}/></mesh>}<Lines points={footprintLines(r,.025)} color={drawing?(r.shadingOnly?canvasStyle.planShadingEdge:'#3b6998'):(r.shadingOnly?canvasStyle.planShadingEdge:'#94a3b8')}/>{r.pitch&&(()=>{
@@ -979,7 +981,7 @@ function Scene(input: ViewProps) {
 }
 export default function ThreeView(props: ViewProps) {
   return (
-    <Canvas className="workbench-canvas" dpr={[1, 2]} shadows frameloop="demand" gl={{ antialias: true }}>
+    <Canvas className="workbench-canvas" dpr={[1, 2]} shadows frameloop="demand" gl={{ antialias: true, stencil: true }}>
       <Scene {...props} />
     </Canvas>
   );

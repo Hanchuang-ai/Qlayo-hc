@@ -5,18 +5,54 @@ export const cityPresets=cities;
 /** Match named cities only; a province or an ambiguous address is not a city. */
 const aliases=new Map(cities.flatMap(c=>[[c.name,c],[c.full,c]] as const));
 const cityNames=new RegExp([...aliases.keys()].sort((a,b)=>b.length-a.length).join('|'),'g');
+const municipalities=new Set(cities.filter(c=>c.province===c.name&&c.full!=='吉林市').map(c=>c.province));
+const autonomousProvinces:Record<string,string>={内蒙古:'内蒙古自治区',新疆:'新疆维吾尔自治区',广西:'广西壮族自治区',宁夏:'宁夏回族自治区',西藏:'西藏自治区'};
+const provinceAliases=new Map<string,string>();
+for(const c of cities){
+ if(municipalities.has(c.province))continue;
+ provinceAliases.set(c.province,c.province);
+ provinceAliases.set(autonomousProvinces[c.province]??`${c.province}省`,c.province);
+}
+const provincePattern=new RegExp([...provinceAliases.keys()].sort((a,b)=>b.length-a.length).join('|'),'g');
 export function matchCity(address:string){
- const text=address.replace(/\s/g,'').replace(/吉林省/g,'');
- let found:typeof cities[number]|undefined;
- for(const m of text.matchAll(cityNames)){
+ const raw=address.replace(/\s/g,'');
+ const foundProvinces=new Set<string>();
+ // Replace province prefixes with a delimiter so province tail + city head
+ // (e.g. 河南平顶山 -> 南平, 陕西安康 -> 西安, 青海西宁 -> 海西) cannot form a foreign city.
+ const stripped=raw.replace(provincePattern,(match,offset:number)=>{
+  const tail=raw.slice(offset+match.length);
+  const province=provinceAliases.get(match)!;
+  if(match===province&&/^(路|街|大道|镇|村|区|县|市|州|自治州|盟|地区|藏族)/.test(tail))return match;
+  if(/^(路|街|大道|镇|村)/.test(tail))return match;
+  foundProvinces.add(province);
+  return '|';
+ });
+ const matches:{city:typeof cities[number];isFull:boolean;index:number}[]=[];
+ for(const m of stripped.matchAll(cityNames)){
   const name=m[0],city=aliases.get(name)!;
-  const tail=text.slice(m.index+name.length);
+  const tail=stripped.slice(m.index+name.length);
   if(/^(路|街|大道|镇|村|省|区|县)/.test(tail))continue;
   if(name==='吉林')continue; // 吉林 alone may be the province. 吉林市 matches the full name above.
-  if(found&&found!==city)return;
-  found=city;
+  matches.push({city,isFull:name===city.full,index:m.index});
  }
- return found;
+ const pickUnique=(list:typeof matches)=>{
+  const unique=[...new Set(list.map(x=>x.city))];
+  if(unique.length===1)return unique[0];
+  if(unique.length>1){
+   const fulls=[...new Set(list.filter(x=>x.isFull).map(x=>x.city))];
+   if(fulls.length===1){
+    const firstFullIndex=Math.min(...list.filter(x=>x.isFull).map(x=>x.index));
+    if(list.every(x=>x.city===fulls[0]||x.index>firstFullIndex))return fulls[0];
+   }
+  }
+  return undefined;
+ };
+ if(foundProvinces.size===1){
+  const [province]=foundProvinces;
+  const inProvince=matches.filter(x=>x.city.province===province);
+  if(inProvince.length)return pickUnique(inProvince);
+ }
+ return pickUnique(matches);
 }
 export function locationFromAddress(value:SunSettings,address:string):SunSettings{
  if(value.locationMode===undefined||value.locationMode==='manual'||value.coordinateSource==='manual')return value;

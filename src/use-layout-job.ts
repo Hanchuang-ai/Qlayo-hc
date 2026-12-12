@@ -12,8 +12,13 @@ export function useLayoutJob(snapshot:object,inWorkspace:boolean,onLayoutTab:boo
  const worker=useRef<Worker|undefined>(undefined);
  const busy=useRef(false);
  const revision=useRef(0);
+ const abortActive=useRef<(()=>void)|undefined>(undefined);
  const [layoutBusy,setBusy]=useState(false);
- useLayoutEffect(()=>{revision.current++;},[snapshot,inWorkspace]);
+ useLayoutEffect(()=>{
+  revision.current++;
+  // Cancel an in-flight worker immediately so the user can re-run without waiting for a stale large job.
+  abortActive.current?.();
+ },[snapshot,inWorkspace]);
  // Start loading the geometry module while the user inspects the layout settings.
  useEffect(()=>{
   if(!inWorkspace||!onLayoutTab||worker.current)return;
@@ -24,6 +29,7 @@ export function useLayoutJob(snapshot:object,inWorkspace:boolean,onLayoutTab:boo
  },[inWorkspace,onLayoutTab]);
  useLayoutEffect(()=>()=>{
   revision.current++;
+  abortActive.current?.();
   worker.current?.terminate();
   worker.current=undefined;
  },[]);
@@ -32,12 +38,25 @@ export function useLayoutJob(snapshot:object,inWorkspace:boolean,onLayoutTab:boo
  async function calculate(job:LayoutJob){
   const w=worker.current??=createWorker();
   if(w){
-   const reply=await new Promise<LayoutReply|undefined>(resolve=>{
-    w.onmessage=({data}:MessageEvent<LayoutReply>)=>resolve(data);
-    w.onerror=w.onmessageerror=()=>resolve(undefined);
-    try{w.postMessage(job);}catch{resolve(undefined);}
+   const reply=await new Promise<LayoutReply|'aborted'|undefined>(resolve=>{
+    let settled=false;
+    const finish=(value:LayoutReply|'aborted'|undefined)=>{
+     if(settled)return;
+     settled=true;
+     abortActive.current=undefined;
+     w.onmessage=w.onerror=w.onmessageerror=null;
+     resolve(value);
+    };
+    abortActive.current=()=>{
+     w.terminate();
+     if(worker.current===w)worker.current=undefined;
+     finish('aborted');
+    };
+    w.onmessage=({data}:MessageEvent<LayoutReply>)=>finish(data);
+    w.onerror=w.onmessageerror=()=>finish(undefined);
+    try{w.postMessage(job);}catch{finish(undefined);}
    });
-   w.onmessage=w.onerror=w.onmessageerror=null;
+   if(reply==='aborted')return undefined;
    if(reply){
     if('error' in reply)throw new Error(reply.error);
     return reply.results;

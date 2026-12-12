@@ -6,6 +6,7 @@ import {newRoof} from './roof-project';
 import {planShadeZones,roofPlacementIssues} from './roof-shadows';
 import {winterRays} from './solar';
 import {createRoofOcclusion} from './array-shadows';
+import {applyGlobalLayoutSwitches,initialLayoutDefaults,legacyGlobalSwitches} from './project-layout-defaults';
 
 it('aligns both ends by dropping shaded columns without relaxing the module checks',()=>{
  const r={...newRoof(),roof:{width:32,depth:24},wallHeight:1.2};
@@ -31,4 +32,16 @@ it('strict singleton filtering honours the actual module gap and keeps neighbour
  const arrays=[row(0,3),row(2.04),row(4)];
  expect(removeIsolatedPanels(arrays)).toHaveLength(3);
  expect(removeIsolatedPanels(arrays,true)).toEqual(arrays.slice(0,2));
+});
+it('synchronizes global switches atomically and clears stale alignEnds on lightweight or pitched roofs',()=>{
+ const flat=newRoof('平屋面');
+ const lightweight={...newRoof('轻质屋面'),moduleSpec:{...flat.moduleSpec,kind:'lightweight' as const},layoutOptions:{...flat.layoutOptions,alignEnds:true}};
+ const pitched={...newRoof('坡屋面'),pitch:{kind:'gable' as const,axis:'z' as const,high:1 as const,percent:10,eave:6},layoutOptions:{...flat.layoutOptions,alignEnds:true}};
+ const enabled={...initialLayoutDefaults,alignEnds:true,excludeDetachedSingles:true};
+ expect(applyGlobalLayoutSwitches(flat,enabled).layoutOptions).toMatchObject({alignEnds:true,excludeDetachedSingles:true});
+ expect(applyGlobalLayoutSwitches(lightweight,enabled).layoutOptions.alignEnds).toBeUndefined();
+ expect(applyGlobalLayoutSwitches(lightweight,enabled).layoutOptions.excludeDetachedSingles).toBe(true);
+ expect(applyGlobalLayoutSwitches(pitched,enabled).layoutOptions.alignEnds).toBeUndefined();
+ expect(legacyGlobalSwitches([flat,{...flat,id:'r2',layoutOptions:{...flat.layoutOptions,alignEnds:true}}]).alignEnds).toBe(false);
+ expect(legacyGlobalSwitches([{...flat,layoutOptions:{...flat.layoutOptions,alignEnds:true}}]).alignEnds).toBe(true);
 });

@@ -3,7 +3,7 @@ import {invalidateRoofLayoutForElements} from './drawing-object';
 import {useDialog} from './use-dialog';
 import {shadowNotice,LocationMismatchNotice} from './shadow-notice';
 import {locationFromAddress,locationResolved,ignoresShadows} from './location-presets';
-import {initialLayoutDefaults} from './project-layout-defaults';
+import {applyGlobalLayoutSwitches,initialLayoutDefaults,legacyGlobalSwitches,type ProjectLayoutDefaults} from './project-layout-defaults';
 import type {WorkspaceSaveTarget} from './workspace-file';
 import {directionMarkerColors,type DirectionMarkerStyle} from './direction-marker-style';
 import {TopBar} from './top-bar';
@@ -266,7 +266,8 @@ function App() {
     return x.urls.length===y.urls.length&&x.urls.every((u,i)=>u===y.urls[i])&&x.text===y.text;
   },v=>{loadDocument({...projectDocument,...v});setSelected(null);setSelectedObstacle(null);setDeletedRoof(undefined);setFileMessage('');},historyEpoch,workspaceKeys);
   useEffect(()=>{if(!['已保存：{0}','已取消保存','全部屋面已布置','全部屋面已布置 · {0}','布置完成 · {0}'].some(text=>startsWithText(fileMessage,text)))return;const timer=setTimeout(()=>setFileMessage(''),5000);return()=>clearTimeout(timer);},[fileMessage]);
-  const {layoutBusy,startLayout}=useLayoutJob(projectDocument,entry==='workspace',panel==='layout',setFileMessage);
+  const layoutInputSnapshot=useMemo(()=>({roofs,globalEdge,globalRidgeEdge,sunSettings,hasSelection}),[roofs,globalEdge,globalRidgeEdge,sunSettings,hasSelection]);
+  const {layoutBusy,startLayout}=useLayoutJob(layoutInputSnapshot,entry==='workspace',panel==='layout',setFileMessage);
   const running = layoutBusy||progress.startsWith("第")||progress.startsWith("Round");
   const edges={edge:globalEdge,ridge:globalRidgeEdge};
   const activeEdges=roofLayoutEdges(active,edges);
@@ -312,10 +313,12 @@ function App() {
   const capacity = arrays.reduce((sum,a)=>sum+a.rows*a.columns*(a.module??defaultModule).power/1000,0);
   const total=useMemo(()=>totals(roofs),[roofs]);
   const usesProjectModule=(r:RoofDesign)=>r.useProjectDefaultModule??(r.moduleId===projectDefaultModule(moduleCatalog,!!r.carport)?.id);
-  const applyRegionModule=(r:RoofDesign,item:ModuleCatalogItem,inherit:boolean)=>({
+  const defaults=projectDocument.layoutDefaults??initialLayoutDefaults;
+  const {alignEnds,excludeDetachedSingles}=projectDocument.layoutDefaults??{};
+  const applyRegionModule=(r:RoofDesign,item:ModuleCatalogItem,inherit:boolean)=>applyGlobalLayoutSwitches({
     ...r,moduleId:item.id,moduleSpec:{...item.spec},useProjectDefaultModule:inherit,
     layoutOptions:item.spec.kind==='lightweight'&&activeLayoutAreas(r.layoutOptions).length?{...r.layoutOptions,layoutAreaEnabled:false}:r.layoutOptions,
-  });
+  },projectDocument.layoutDefaults);
   const updateModuleCatalog=(next:ModuleCatalogItem[])=>{
     if(!next.length||next.length>50||next.some(item=>!item.name.trim()||!validModule(item.spec)))return tx('组件名称和规格无效，未应用修改');
     if(roofs.some(r=>r.carport&&next.find(item=>item.id===r.moduleId)?.spec.kind==='lightweight'))return tx('车棚正在使用该组件，不能改为轻质组件');
@@ -334,32 +337,19 @@ function App() {
     if(!item){item={id:newId(),name:tx('标准组件 {0} Wp',defaultSharedModule.power),spec:{...defaultSharedModule}};const added=item;setModuleCatalog(items=>[...items,added]);}
     return {...r,moduleId:item.id,moduleSpec:{...item.spec}};
   };
-  const defaults=projectDocument.layoutDefaults??initialLayoutDefaults;
-  const {alignEnds,excludeDetachedSingles}=projectDocument.layoutDefaults??{};
-  // Older files may have individual roof settings. Only override them after
-  // the relevant project switch has explicitly been set.
-  useEffect(()=>{
-    const apply=(r:RoofDesign)=>{
-      if(r.carport||r.shadingOnly)return r;
-      const options=r.layoutOptions;
-      const align=alignEnds!==undefined&&!r.pitch&&r.moduleSpec.kind!=='lightweight'&&!!options.alignEnds!==alignEnds;
-      const singles=excludeDetachedSingles!==undefined&&!!options.excludeDetachedSingles!==excludeDetachedSingles;
-      if(!align&&!singles)return r;
-      return {...r,layoutOptions:{...options,
-        ...(align?{alignEnds:alignEnds||undefined}:{}),
-        ...(singles?{excludeDetachedSingles:excludeDetachedSingles||undefined}:{})}};
-    };
-    if(roofs.some(r=>apply(r)!==r))setRoofs(rs=>rs.map(apply));
-  },[roofs,alignEnds,excludeDetachedSingles,setRoofs]);
+  const updateLayoutDefaults=(next:ProjectLayoutDefaults)=>{
+    setExtra('layoutDefaults',next);
+    if(next.alignEnds!==alignEnds||next.excludeDetachedSingles!==excludeDetachedSingles){
+      setRoofs(rs=>rs.map(r=>applyGlobalLayoutSwitches(r,next)));
+    }
+  };
   function newRegionDefaults(r:RoofDesign):RoofDesign{
     const item=projectDefaultModule(moduleCatalog,!!r.carport);
-    return bindModule({...r,useProjectDefaultModule:true,moduleId:item?.id,moduleSpec:item?.spec??r.moduleSpec,layoutOptions:{
+    return applyGlobalLayoutSwitches(bindModule({...r,useProjectDefaultModule:true,moduleId:item?.id,moduleSpec:item?.spec??r.moduleSpec,layoutOptions:{
       portrait:true,maxColumns:defaults.maxColumns,tilt:defaults.tilt,gap:defaults.gap,
-      ...(!r.carport&&!r.pitch&&alignEnds?{alignEnds:true}:{}),
-      ...(!r.carport&&excludeDetachedSingles?{excludeDetachedSingles:true}:{}),
       tableRows:r.pitch?Math.min(defaults.tableRows,6):defaults.tableRows,
       edge:globalEdge,spacingMode:'solar',rowGap:0,direction:0,azimuth:r.pitch||r.carport?undefined:180
-    }});
+    }}),projectDocument.layoutDefaults);
   }
   const removeActiveRoof=()=>{
     const index=roofs.findIndex(r=>r.id===active.id),remaining=roofs.filter(r=>r.id!==active.id);
@@ -500,7 +490,7 @@ function App() {
   };
   const changeActiveRoofType=(kind:'flat'|'gable'|'single')=>{
     try{
-      const nextRoof=bindModule(applyRegionForm(active,kind));
+      const nextRoof=applyGlobalLayoutSwitches(bindModule(applyRegionForm(active,kind)),projectDocument.layoutDefaults);
       setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...nextRoof,arrays:[],previous:null,layoutSignature:'',layoutMessage:''}));
       setSelected(null);
     }catch(e){setFileMessage((e as Error).message);}
@@ -509,7 +499,7 @@ function App() {
     if(active.carport)return;
     if(active.canopyZones?.length){setFileMessage(tx('请先删除屋面上的光伏棚，再更改屋面类型'));return;}
     const nextShading=!active.shadingOnly;
-    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...r,shadingOnly:nextShading||undefined,...(nextShading?{arrays:[],previous:null,layoutSignature:'',layoutMessage:''}:{})}));
+    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:applyGlobalLayoutSwitches({...r,shadingOnly:nextShading||undefined,...(nextShading?{arrays:[],previous:null,layoutSignature:'',layoutMessage:''}:{})},projectDocument.layoutDefaults)));
     setSelected(null);
     setFileMessage(nextShading?tx('{0} 已设为仅作遮挡（不参与布置）',active.name):tx('{0} 已恢复为可布置屋面',active.name));
   };
@@ -963,7 +953,7 @@ function App() {
       {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending:[]} onClose={()=>setLayoutReportOpen(false)}/>}
       {openAddon?.early&&openAddon.panel?.(addonContext)}
 
-      {settingsTab&&<GlobalSettingsDialog initialTab={settingsTab} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} defaults={defaults} legacyAlign={roofs.some(r=>!!r.layoutOptions.alignEnds)} legacySingles={roofs.some(r=>!!r.layoutOptions.excludeDetachedSingles)} onDefaults={v=>setExtra('layoutDefaults',v)} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>}
+      {settingsTab&&(()=>{const legacy=legacyGlobalSwitches(roofs);return <GlobalSettingsDialog initialTab={settingsTab} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} defaults={defaults} legacyAlign={legacy.alignEnds} legacySingles={legacy.excludeDetachedSingles} onDefaults={updateLayoutDefaults} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>;})()}
 
 
 
