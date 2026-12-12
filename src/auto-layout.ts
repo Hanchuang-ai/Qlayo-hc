@@ -20,6 +20,8 @@ import { corners, geometry, initial, overlaps, defaultModule, DEFAULT_FRONT_HEIG
 
 export type LayoutOptions = LayoutAreaOptions&{
   removeIsolated?:boolean;
+  alignEnds?:boolean;
+  excludeDetachedSingles?:boolean;
   shadowLatitude?:number;
   shadowWindow?:ShadowWindow;
   shadowIgnored?:boolean;
@@ -173,8 +175,10 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
           chosenZ=keepOppositeEnd?z+g.depth/2-halfDepth:z-g.depth/2+halfDepth;
           chosenHeightOffset=keepOppositeEnd?0:tableHeightOffset(chosen);
           if(fits(x,chosenZ,chosen,chosenHeightOffset))break;
+          // A blocked low row removes the whole column. Never fill into shade.
+          if(options.alignEnds){chosen=0;break;}
         }
-        hasPartialColumns ||= bandRows>1&&chosen<bandRows;
+        hasPartialColumns ||= !options.alignEnds&&bandRows>1&&chosen<bandRows;
         let full=false;
         if(!chosen)flush();
         else{
@@ -194,7 +198,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
     return {arrays,count,capped:false,hasPartialColumns,leadingDistance};
   };
   const score=(candidate:ReturnType<typeof scan>)=>{
-   const arrays=options.removeIsolated?removeIsolatedPanels(candidate.arrays):candidate.arrays;
+   const arrays=options.removeIsolated||options.excludeDetachedSingles?removeIsolatedPanels(candidate.arrays,options.excludeDetachedSingles):candidate.arrays;
    const panels=(a:PVArray)=>a.rows*a.columns;
    return {
     packing:[
@@ -270,7 +274,7 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
   for(const a of upper.arrays)arrays.push({...a,id:`top-${host.id}-${a.id}`,name:tx('{0} 顶部 {1}',host.name,a.name),hostObstacleId:host.id,x:host.x+a.x*c+a.z*s,z:host.z-a.x*s+a.z*c,azimuth:a.azimuth-host.yaw*180/Math.PI,elevation:ctx.height+(a.elevation??0),...(a.surface?{surface:{...a.surface,height:a.surface.height+ctx.height}}:{})});
   count+=upper.count;capped=capped||!!upper.capped;
  }
- if(!options.removeIsolated)return {...result,arrays,count,capped};
- const retained=removeIsolatedPanels(arrays);
+ if(!options.removeIsolated&&!options.excludeDetachedSingles)return {...result,arrays,count,capped};
+ const retained=removeIsolatedPanels(arrays,options.excludeDetachedSingles);
  return {...result,arrays:retained,count:retained.reduce((sum,array)=>sum+array.rows*array.columns,0),capped};
 }

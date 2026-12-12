@@ -1,5 +1,5 @@
 import {polygonContains,polygonsOverlap} from './polygon';
-import { MAX_PROJECT_PANELS } from './project-limits';
+import { MAX_ARRAY_PANELS } from './project-limits';
 import {tx} from './i18n';
 import {validCanopyPlan,type CanopyPlan} from './canopy-plan';
 export type ModuleSpec = { kind?: "standard"|"lightweight"; width: number; length: number; power: number; gap: number };
@@ -94,7 +94,7 @@ export function valid(p: Params) {
     (p.rowGap === undefined || (Number.isFinite(p.rowGap) && p.rowGap >= 0)) &&
     p.rows > 0 &&
     p.columns > 0 &&
-    p.rows * p.columns <= MAX_PROJECT_PANELS &&
+    p.rows * p.columns <= MAX_ARRAY_PANELS &&
     p.tilt >= 0 &&
     p.tilt <= 60
   );
@@ -194,13 +194,35 @@ export type Issue = {
   ids: string[];
   text: string;
 };
+// Sweep world bounds first. Only the original oriented test decides a conflict.
+function arrayConflicts(rects: Rect[]) {
+  const ordered = rects.map((rect, index) => {
+    const points = corners(rect);
+    const xs = points.map(p => p.x), zs = points.map(p => p.z);
+    return {index, left:Math.min(...xs), right:Math.max(...xs), low:Math.min(...zs), high:Math.max(...zs)};
+  }).sort((a,b) => a.left - b.left);
+  const hits: number[][] = rects.map(() => []);
+  for (let k = 0; k < ordered.length; k++) {
+    const a = ordered[k];
+    for (let n = k + 1; n < ordered.length; n++) {
+      const b = ordered[n];
+      if (b.left > a.right) break;
+      if (a.high < b.low || b.high < a.low) continue;
+      const i = Math.min(a.index,b.index), j = Math.max(a.index,b.index);
+      if (overlaps(rects[i],rects[j])) hits[i].push(j);
+    }
+  }
+  // Preserve the order of messages and selections in the inspector.
+  return hits.map(row => row.sort((a,b) => a-b));
+}
+
 export function detect(
   arrays: PVArray[],
   objects: Obstacle[] = obstacles,
   boundary = roof,
   arrayBoundary?: (array:PVArray)=>import('./polygon').Footprint|undefined,
 ): Issue[] {
-  const rects = arrays.map(footprint),
+  const rects = arrays.map(footprint), conflicts = arrayConflicts(rects),
     issues: Issue[] = [];
   arrays.forEach((a, i) => {
     if (outsideRoof(rects[i], arrayBoundary?.(a)??boundary))
@@ -218,8 +240,7 @@ export function detect(
           text: tx('{0} 与{1}占地重叠',a.name,o.name),
         });
     });
-    for (let j = i + 1; j < arrays.length; j++)
-      if (overlaps(rects[i], rects[j]))
+    for (const j of conflicts[i])
         issues.push({
           kind: "array",
           ids: [a.id, arrays[j].id],

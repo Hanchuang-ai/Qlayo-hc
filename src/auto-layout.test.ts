@@ -14,7 +14,7 @@ it('fills a roof and avoids rotated obstacles without array collisions', () => {
 it('handles fully blocked or too-small roofs and limits capacity', () => {
   expect(autoLayout({ width: 2, depth: 2 }, [], options).count).toBe(0);
   expect(autoLayout({ width: 30, depth: 20 }, [{ ...obstacles[0], x: 0, z: 0, width: 40, depth: 40 }], options).count).toBe(0);
-  const result = autoLayout({ width: 200, depth: 200 }, [], {...options,tilt:0,gap:0,edge:0});
+  const result = autoLayout({ width: 200, depth: 200 }, [], {...options,tilt:0,gap:0,edge:0,limit:10000});
   expect(result.count).toBe(10000);
   expect(result.capped).toBe(true);
 });

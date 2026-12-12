@@ -5,13 +5,14 @@ import {BrandLogo} from './brand-logo';
 import {LanguageSwitch} from './language-switch';
 import {useRef,useState} from 'react';
 import {Icon} from './workbench-ui';
-import {formatSavedTime,type RecentProject} from './recent-projects';
+import {visibleProjects,recentLimit,formatSavedTime,type RecentProject} from './recent-projects';
 import {logout,useAccount} from './account';
 import {aiDesignOn} from './workbench-addons';
 import './project-start.css';
 import {tx} from './i18n';
 
 export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,address,onName,onAddress,phone,creating,message,busy,recent,restoring,onOpenRecent,onRemoveRecent,onNew,onBack,onOpen,onCreate}:{sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;pendingDrawing?:string;name:string;address:string;onName:(v:string)=>void;onAddress:(v:string)=>void;phone?:boolean;creating:boolean;message:string;busy:boolean;recent:RecentProject[];restoring:boolean;onOpenRecent:(id:string)=>void;onRemoveRecent:(id:string)=>void;onNew:()=>void;onBack:()=>void;onOpen:(file?:File)=>Promise<void>;onCreate:(mode:'blank'|'drawing',file?:File)=>void}){
+ const [expanded,setExpanded]=useState(false);
  const [coordinateDraft,setCoordinateDraft]=useState(false);
  const input=useRef<HTMLInputElement>(null);
  const [opening,setOpening]=useState(false);
@@ -40,18 +41,19 @@ export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,addr
     </div>
     <input ref={drawingInput} hidden type="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f&&canCreate)onCreate('drawing',f);}}/>
    </>:<div className="start-options start-actions start-options-home">
-    {phone?<p className="start-phone-note" role="note">{tx('手机上可以打开和查看项目；新建和编辑请使用电脑或平板。')}</p>:<button type="button" className="start-entry-button" onClick={onNew}><Icon name="plus"/>{tx('新建项目')}</button>}
+    {phone?<p className="start-phone-note" role="note">{tx('手机上可以打开和查看项目；新建和编辑请使用电脑或平板。')}</p>:<button type="button" className="start-entry-button start-new" onClick={onNew}><Icon name="plus"/>{tx('新建项目')}</button>}
     <button type="button" className="start-entry-button" disabled={opening} onClick={()=>input.current?.click()}><Icon name="folder"/>{opening?tx('正在打开…'):tx('打开项目')}</button>
     {!phone&&aiDesignOn()&&<a href="/ai-design.html" className="start-option-link"><span className="start-option-icon"><Icon name="ai"/></span><strong>{tx('AI 自动方案')}</strong><small>{tx('上传图片、图纸或文字，AI 识别并自动布置')}</small></a>}
    </div>}
    {!creating&&recent.length>0&&<section className="start-recent" aria-labelledby="start-recent-title">
     <h2 id="start-recent-title">{account?tx('我的项目'):tx('最近项目')}</h2>
-    <ul>{recent.map(r=><li key={r.id}>{removing===r.id?<div className="start-recent-confirm" role="group" aria-label={tx('删除 {0}',r.name)}><span>{account?<>{tx('删除“')}{r.name}{tx('”？删除后可请管理员从回收站找回。')}</>:<>{tx('从本浏览器删除“')}{r.name}{tx('”？未另存为文件的内容将无法找回。')}</>}</span><button className="danger" onClick={()=>{setRemoving(undefined);onRemoveRecent(r.id);}}>{tx('删除')}</button><button onClick={()=>setRemoving(undefined)}>{tx('取消')}</button></div>:<>
+    <ul>{visibleProjects(recent,!!account||expanded).map(r=><li key={r.id}>{removing===r.id?<div className="start-recent-confirm" role="group" aria-label={tx('删除 {0}',r.name)}><span>{account?<>{tx('删除“')}{r.name}{tx('”？删除后可请管理员从回收站找回。')}</>:<>{tx('从本浏览器删除“')}{r.name}{tx('”？未另存为文件的内容将无法找回。')}</>}</span><button className="danger" onClick={()=>{setRemoving(undefined);onRemoveRecent(r.id);}}>{tx('删除')}</button><button onClick={()=>setRemoving(undefined)}>{tx('取消')}</button></div>:<>
      <button className="start-recent-open" onClick={()=>onOpenRecent(r.id)}>
       <span className="start-recent-thumb" aria-hidden="true">{r.planThumbnail?<img src={r.planThumbnail} alt="" loading="lazy" decoding="async"/>:<Icon name="underlay-plan"/>}</span>
       <strong>{r.name}</strong><small>{r.capacity>0?`${r.capacity.toFixed(1)} kWp`:tx('尚未布置')} · {r.regions} {tx('个区域')}{r.address?` · ${r.address}`:''}</small><time dateTime={new Date(r.updatedAt).toISOString()}>{formatSavedTime(r.updatedAt)}</time>
      </button>
-     <button className="start-recent-remove" aria-label={account?tx('删除项目 {0}',r.name):tx('从最近项目删除 {0}',r.name)} title={account?tx('删除项目'):tx('从列表删除')} onClick={()=>setRemoving(r.id)}><Icon name="close"/></button></>}</li>)}</ul>
+     <button className="start-recent-remove" aria-label={tx('删除项目 {0}',r.name)} title={tx('删除项目')} onClick={()=>setRemoving(r.id)}><Icon name="close"/></button></>}</li>)}</ul>
+    {!account&&recent.length>recentLimit&&<button className="start-library" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?tx('收起列表'):tx('全部本地项目（{0}）',recent.length)}</button>}
     <p className="start-recent-note">{account?tx('项目自动保存在服务器上，换一台电脑登录也能打开。'):tx('项目自动保存在本浏览器中；重要项目请另存为文件。')}</p>
    </section>}
    <input ref={input} hidden type="file" accept=".json" onChange={async e=>{const f=e.target.files?.[0];e.target.value='';setOpening(true);try{await onOpen(f);}finally{setOpening(false);}}}/>

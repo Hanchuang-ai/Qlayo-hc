@@ -9,7 +9,9 @@ export function addEnglish(more:Record<string,string>){Object.assign(english,mor
 const storageKey='pvlane.language';
 function read():Language{try{return localStorage.getItem(storageKey)==='en'?'en':'zh';}catch{return 'zh';}}
 export const coreEdition=typeof document!=='undefined'&&document.documentElement.dataset.edition==='core';
-export const language:Language=coreEdition||typeof localStorage==='undefined'?'zh':read();
+export const language:Language=typeof document==='undefined'
+ ?(typeof self!=='undefined'&&self.name==='qlayo-layout-en'?'en':'zh')
+ :coreEdition||typeof localStorage==='undefined'?'zh':read();
 if(typeof document!=='undefined')document.documentElement.lang=language==='en'?'en':'zh-CN';
 /** Translate one piece of UI text. `{0}`, `{1}`… in the text are filled with `args` in both languages. */
 export function tx(text:string,...args:unknown[]):string{

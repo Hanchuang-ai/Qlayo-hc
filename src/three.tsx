@@ -306,13 +306,20 @@ function LimitOutline({outline,unit,selected}:{outline:{x:number;z:number}[];uni
    dashSize={unit*6} gapSize={unit*3} depthTest={false} depthWrite={false} toneMapped={false}/>
  </lineLoop>;
 }
-function ShadowPolygon({ points, elevation=0,overlay=false }: { overlay?:boolean;elevation?:number; points: { x: number; z: number }[] }) {
-  const vertices = useMemo(() => {
-    const coords: number[] = [];
-    for (let i = 1; i < points.length - 1; i++) for (const p of [points[0], points[i], points[i + 1]]) coords.push(p.x, elevation+0.025, p.z);
+function PlanShade({zones}:{zones:readonly {points:{x:number;z:number}[]}[]}) {
+  // One draw call even when a parapet has many time envelopes.
+  const vertices=useMemo(()=>{
+    const coords:number[]=[];
+    for(const {points} of zones)for(let i=1;i<points.length-1;i++){
+      for(const p of [points[0],points[i],points[i+1]])coords.push(p.x,.025,p.z);
+    }
     return new Float32Array(coords);
-  }, [points,elevation]);
-  return <mesh renderOrder={overlay?100:0}><bufferGeometry><bufferAttribute attach="attributes-position" args={[vertices, 3]} /></bufferGeometry><meshBasicMaterial color="#777d79" transparent opacity={0.10} depthTest={!overlay} depthWrite={false} toneMapped={false} side={THREE.DoubleSide} /></mesh>;
+  },[zones]);
+  return <mesh renderOrder={100} raycast={()=>null}>
+    <bufferGeometry><bufferAttribute attach="attributes-position" args={[vertices,3]}/></bufferGeometry>
+    {/* Use a single tint for overlapping time slices, without washing out dark modules. */}
+    <meshBasicMaterial color="#e0e4e8" transparent blending={THREE.CustomBlending} blendEquation={THREE.MinEquation} depthTest={false} depthWrite={false} toneMapped={false} side={THREE.DoubleSide}/>
+  </mesh>;
 }
 function makeTopCells(){
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=1024;
@@ -892,7 +899,7 @@ function Scene(input: ViewProps) {
       {!stress && props.mode === "top" && hasRaster && base && <Suspense fallback={null}><BaseImagePlane base={base} view={pdfView} pixels={base.visible!==false&&base.opacity!==0?size.width:0} visible={showRaster} opacity={(clean&&base.opacity===0?1:base.opacity)??1}/></Suspense>}
       {!stress&&props.mode==='3d'&&!!props.winterCheck?.length&&<WinterCheckOutline points={props.winterCheck}/>}
       {/* Engineering exclusion polygons belong to the plan; 3D receives actual light shadows. */}
-      {!stress && !drawing && props.mode==='top' && props.shadowZones?.map(zone => <ShadowPolygon key={zone.id} overlay points={zone.points} elevation={0} />)}
+      {!stress && !drawing && props.mode==='top' && !!props.shadowZones?.length && <PlanShade zones={props.shadowZones}/>}
       {showGuides && (
         <>
           {sites.filter(r=>(!clean||!r.carport)&&(!drawing||r.id!==props.editingSiteId)).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{props.mode==='top'&&drawing&&<mesh position={[0,.035,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:'#1478db'} transparent opacity={r.shadingOnly?.18:.10} depthWrite={false} toneMapped={false}/></mesh>}<Lines points={footprintLines(r,.025)} color={drawing?(r.shadingOnly?canvasStyle.planShadingEdge:'#3b6998'):(r.shadingOnly?canvasStyle.planShadingEdge:'#94a3b8')}/>{r.pitch&&(()=>{

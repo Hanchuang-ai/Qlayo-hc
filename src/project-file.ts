@@ -19,6 +19,7 @@ export function validateProject(p:ProjectFile,maxTableRows=MAX_FLAT_TABLE_ROWS):
  if(r.shadowIgnored!==undefined&&typeof r.shadowIgnored!=='boolean')throw new Error(tx('阴影校核开关无效'));
  const areaProblem=layoutAreaProblem(r,p.roof);if(areaProblem)throw new Error(tx(areaProblem));
  if(r.frontHeight!==undefined&&!range(r.frontHeight,.2,10))throw new Error(tx('组件前沿高度应为 0.2–10 m'));
+ if([r.alignEnds,r.excludeDetachedSingles].some(flag=>flag!==undefined&&typeof flag!=='boolean'))throw new Error(tx('布置对齐方式无效'));
  if(r.alignment!==undefined&&!['edge','center'].includes(r.alignment))throw new Error(tx('布置对齐方式无效'));
  if(r.shadowLatitude!==undefined&&!range(r.shadowLatitude,-90,90))throw new Error(tx('阴影校核纬度无效'));
  if(r.shadowWindow!==undefined&&!validShadowWindow(r.shadowWindow))throw new Error(tx('阴影校核时段无效'));

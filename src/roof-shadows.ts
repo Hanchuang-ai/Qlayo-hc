@@ -22,21 +22,24 @@ export function roofPlacementIssues(r:RoofDesign){
  const outlines=new Map(r.canopyZones?.map(z=>[z.id,{...r.roof,outline:z.outline}]));
  return detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait),a=>a.canopyZoneId?outlines.get(a.canopyZoneId):undefined);
 }
+export function placementChecks(r:RoofDesign){
+ return [...layoutAreaIssues(r.arrays,r.layoutOptions),...roofPlacementIssues(r)];
+}
 /** Conflicts on the active roof, as listed in the panel status. */
-export function activeRoofIssues(r:RoofDesign,rays:readonly SunRay[],overlapping:RoofDesign[],roofs:readonly RoofDesign[]=[]){
+export function activeRoofIssues(r:RoofDesign,rays:readonly SunRay[],overlapping:RoofDesign[],roofs:readonly RoofDesign[]=[],checks=placementChecks(r)){
  const model=createRoofOcclusion(r,rays,roofs);
  const shadowIssues=r.arrays.flatMap(a=>model.regions(a).map(zone=>({kind:"shadow" as const,ids:[a.id,zone.id],text:tx('{0} 进入{1}',a.name,zone.name)})));
- return [...layoutAreaIssues(r.arrays,r.layoutOptions),...roofPlacementIssues(r),...shadowIssues,...overlapping.map(o=>({kind:"boundary" as const,ids:r.arrays.map(a=>a.id),text:tx('与 {0} 屋面重叠',o.name)}))];
+ return [...checks,...shadowIssues,...overlapping.map(o=>({kind:"boundary" as const,ids:r.arrays.map(a=>a.id),text:tx('与 {0} 屋面重叠',o.name)}))];
 }
 /** Shadow zones of all roofs in world coordinates, for the canvas. */
 export function worldShadowZones(roofs:RoofDesign[],rays:readonly SunRay[]){
  return roofs.flatMap(r=>roofShadowZones(r,rays).map(z=>({...z,id:`${r.id}/${z.id}`,topOnly:!!r.pitch,elevation:(r.flatHeight??3.5)-3.5,points:z.points.map(p=>toWorld(p,r))})));
 }
 /** Conflicts on all roofs for the canvas; ids are prefixed with the roof id. */
-export function worldIssues(roofs:RoofDesign[],rays:readonly SunRay[],includeNeighbors=true){
+export function worldIssues(roofs:RoofDesign[],rays:readonly SunRay[],includeNeighbors=true,checks?:ReadonlyMap<RoofDesign,ReturnType<typeof placementChecks>>){
  const sources=layoutShadowSources(roofs,includeNeighbors);
  return roofs.flatMap(r=>{
-  const issues=[...layoutAreaIssues(r.arrays,r.layoutOptions),...roofPlacementIssues(r)];
+  const issues=[...(checks?.get(r)??placementChecks(r))];
   if(rays.length){
    const model=createRoofOcclusion(r,rays,sources);
    for(const array of r.arrays)for(const zone of model.regions(array)){
@@ -44,6 +47,20 @@ export function worldIssues(roofs:RoofDesign[],rays:readonly SunRay[],includeNei
    }
   }
   return issues.map(i=>({...i,ids:i.ids.map(id=>`${r.id}/${id}`)}));
+ });
+}
+// Display-only projection at the reference height, including unoccupied roof areas.
+// Layout still tests the actual sloped module surfaces independently.
+export function planShadeZones(roofs:RoofDesign[],rays:ShadowRays):ShadowZone[]{
+ if(!rays.length)return [];
+ const sources=layoutShadowSources(roofs,true);
+ return roofs.flatMap(r=>{
+  if(r.shadingOnly)return [];
+  const height=r.pitch?PITCHED_PANEL_OFFSET:r.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
+  const model=createRoofOcclusion(r,rays,sources);
+  return roofOcclusionZones(r,model,height).map((zone,i)=>({
+   ...zone,id:r.id+'/'+i,points:zone.points.map(p=>toWorld(p,r)),
+  }));
  });
 }
 /** Actual shaded module surfaces, rather than a shadow mask on the roof below. */

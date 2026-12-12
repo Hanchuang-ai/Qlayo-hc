@@ -43,6 +43,11 @@ html:has(.project-start.is-creating){scrollbar-gutter:stable both-edges;backgrou
 .project-start .start-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .project-start .start-options-home{border:0}
 .project-start .start-actions>.start-entry-button{display:flex;flex-direction:row;align-items:center;gap:10px;min-height:48px;padding:10px 12px;border:1px solid var(--pv-border);border-radius:6px;background:var(--pv-surface);color:var(--pv-text);font-size:14px;font-weight:600;text-align:left}
+.project-start .start-actions>.start-entry-button.start-new{background:var(--pv-accent);color:var(--pv-text-inverse)}
+.project-start .start-actions>.start-entry-button.start-new:hover:enabled{background:var(--pv-accent-hover)}
+.project-start .start-new .ui-icon[data-icon]{color:inherit}
+.start-library{display:block;width:100%;padding:10px;border:0;background:transparent;color:var(--pv-text);font-weight:600;cursor:pointer}
+.start-library:hover{background:var(--pv-surface)}
 .project-start .start-actions>.start-entry-button:hover:enabled{background:var(--pv-surface-subtle);border-color:var(--pv-border-strong)}
 .start-entry-button .ui-icon[data-icon]{width:20px!important;height:20px!important;color:var(--pv-accent)}
 .start-options-home>.start-option-link,.start-options-home:has(.start-phone-note)>*{grid-column:1/-1}

@@ -8,6 +8,10 @@ import {tx} from './i18n';
 type Props={value:SunSettings;onChange:(s:SunSettings)=>void};
 export function SunLocation({value,onChange,address='',onDraftChange}:Props&{address?:string;onDraftChange?:(editing:boolean)=>void}){
  const [editing,setEditingState]=useState(false),[lon,setLon]=useState(''),[lat,setLat]=useState('');
+ const [cityQuery,setCityQuery]=useState('');
+ const [showCities,setShowCities]=useState(false);
+ const query=cityQuery.trim().toLowerCase();
+ const matches=showCities?cityPresets.filter(c=>[c.province,c.full,c.name,c.pinyin].some(s=>s.toLowerCase().includes(query))):[];
  const cityReference=useRef<HTMLDetailsElement>(null);
  const setEditing=(next:boolean)=>{setEditingState(next);onDraftChange?.(next);};
  const resolved=locationResolved(value);
@@ -39,7 +43,8 @@ export function SunLocation({value,onChange,address='',onDraftChange}:Props&{add
    </div>
    {!ready&&lon.trim()!==''&&lat.trim()!==''&&<p className="location-warning" role="alert">{Math.abs(Number(lat))>90&&Math.abs(Number(lon))<=90?tx('纬度超过 ±90°，可能将经度、纬度填反了。'):tx('请完整填写经纬度；经度须在 ±180°、纬度须在 ±90° 以内。')}</p>}
   </div>}
-  <details ref={cityReference} className="settings-secondary"><summary>{tx('城市坐标参考')}</summary><div className="city-reference"><table><thead><tr><th>{tx('城市')}</th><th>{tx('经度 / 纬度')}</th><th>{tx('投影 m')}</th><th>{tx('采用')}</th></tr></thead><tbody>{cityPresets.map(c=><tr key={c.name}><td>{c.name}</td><td>{c.longitude.toFixed(2)} / {c.latitude.toFixed(2)}</td><td title={tx('1 米高差、正南朝向，冬至真太阳时 9–15 时的南北阴影投影；不是完整影长。')}>{winterShadowFactor(c.latitude).toFixed(2)}</td><td><button type="button" aria-label={tx('采用{0}坐标',c.name)} onClick={()=>applyCity(c)}>{tx('采用')}</button></td></tr>)}</tbody></table></div><p className="settings-note">{tx('坐标来源：GeoNames，城市参考点，CC BY 4.0。')}</p></details>
+  <details onToggle={e=>setShowCities(e.currentTarget.open)} ref={cityReference} className="settings-secondary"><summary>{tx('城市坐标参考')}</summary><input type="search" className="city-filter" value={cityQuery} aria-label={tx('搜索城市或省份')} placeholder={tx('搜索城市、省份或拼音')} onChange={e=>{setCityQuery(e.target.value);cityReference.current?.querySelector('.city-reference')?.scrollTo(0,0);}}/>
+  <div className="city-reference"><table><thead><tr><th>{tx('城市')}</th><th>{tx('经度 / 纬度')}</th><th>{tx('投影 m')}</th><th>{tx('采用')}</th></tr></thead><tbody>{matches.map(c=><tr key={c.name}><td>{c.name}{c.name!==c.province&&<small> · {c.province}</small>}</td><td>{c.longitude.toFixed(2)} / {c.latitude.toFixed(2)}</td><td title={tx('1 米高差、正南朝向，冬至真太阳时 9–15 时的南北阴影投影；不是完整影长。')}>{winterShadowFactor(c.latitude).toFixed(2)}</td><td><button type="button" aria-label={tx('采用{0}坐标',c.name)} onClick={()=>applyCity(c)}>{tx('采用')}</button></td></tr>)}</tbody></table>{showCities&&!matches.length&&<p>{tx('未找到城市，请手动填写经纬度')}</p>}</div><p className="settings-note">{tx('城市参考点来自阿里云 DataV，精确位置请手动校正。')}</p></details>
  </div>;
 }
 export function SunDateTime({value,onChange,previewTime,onPreview}:Props&{

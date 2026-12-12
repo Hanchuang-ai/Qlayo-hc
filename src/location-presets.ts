@@ -3,10 +3,20 @@ import {defaultSunSettings,type SunSettings} from './sun-position';
 import {tx} from './i18n';
 export const cityPresets=cities;
 /** Match named cities only; a province or an ambiguous address is not a city. */
+const aliases=new Map(cities.flatMap(c=>[[c.name,c],[c.full,c]] as const));
+const cityNames=new RegExp([...aliases.keys()].sort((a,b)=>b.length-a.length).join('|'),'g');
 export function matchCity(address:string){
- const normalized=address.trim().replace(/\s/g,'');
- const matches=cities.filter(c=>new RegExp(c.name+'(?!路|街|大道|镇|村)').test(normalized));
- return matches.length===1?matches[0]:undefined;
+ const text=address.replace(/\s/g,'').replace(/吉林省/g,'');
+ let found:typeof cities[number]|undefined;
+ for(const m of text.matchAll(cityNames)){
+  const name=m[0],city=aliases.get(name)!;
+  const tail=text.slice(m.index+name.length);
+  if(/^(路|街|大道|镇|村|省|区|县)/.test(tail))continue;
+  if(name==='吉林')continue; // 吉林 alone may be the province. 吉林市 matches the full name above.
+  if(found&&found!==city)return;
+  found=city;
+ }
+ return found;
 }
 export function locationFromAddress(value:SunSettings,address:string):SunSettings{
  if(value.locationMode===undefined||value.locationMode==='manual'||value.coordinateSource==='manual')return value;

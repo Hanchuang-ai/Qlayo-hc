@@ -1,4 +1,4 @@
-import {corners,geometry,type PVArray,type Point} from './domain';
+import {corners,defaultModule,geometry,type PVArray,type Point} from './domain';
 import {polygonsOverlap,segmentDistance} from './polygon';
 
 const distanceLimit=2;
@@ -14,7 +14,7 @@ function panelFootprints(array:PVArray,index:number):Footprint[]{
  });
 }
 
-function nearby(a:Footprint,b:Footprint){
+function nearby(a:Footprint,b:Footprint,distanceLimit:number){
  if(a.maxX+distanceLimit<b.minX||b.maxX+distanceLimit<a.minX||a.maxZ+distanceLimit<b.minZ||b.maxZ+distanceLimit<a.minZ)return false;
  const reaches=(p:Point[],other:Point[])=>p.some(point=>other.some((edge,i)=>segmentDistance(point,edge,other[(i+1)%other.length])<=distanceLimit+1e-8));
  return polygonsOverlap(a.points,b.points)||reaches(a.points,b.points)||reaches(b.points,a.points);
@@ -27,9 +27,10 @@ function* cells(panel:Footprint,padding:number){
 }
 
 /** Remove separate groups of one or two modules, using horizontal edge-to-edge distances. */
-export function removeIsolatedPanels(arrays:PVArray[]){
+export function removeIsolatedPanels(arrays:PVArray[],strict=false){
  const counts=arrays.map(a=>a.rows*a.columns);
  const small=counts.map(count=>count<=2);
+ const single=counts.map(count=>count===1);
  if(!counts.some(count=>count<=2))return arrays;
  const parent=counts.map((_,i)=>i);
  const root=(i:number):number=>{
@@ -47,7 +48,14 @@ export function removeIsolatedPanels(arrays:PVArray[]){
   for(const cell of cells(panel,distanceLimit)){
    for(const other of grid.get(cell)??[]){
     const a=root(panel.array),b=root(other.array);
-    if(a===b||surface!==arrays[other.array].hostObstacleId||!nearby(panel,other))continue;
+    if(a===b||surface!==arrays[other.array].hostObstacleId)continue;
+    // Strict mode requires a physical neighbour for singletons. Keep the existing
+    // two-metre cluster rule for pairs, and never join separate mounting surfaces.
+    const left=arrays[panel.array],right=arrays[other.array];
+    if(left.canopyZoneId!==right.canopyZoneId)continue;
+    const gap=strict&&(single[panel.array]||single[other.array])
+     ?Math.max((left.module??defaultModule).gap,(right.module??defaultModule).gap)+.005:distanceLimit;
+    if(!nearby(panel,other,gap))continue;
     parent[b]=a;counts[a]+=counts[b];
    }
   }

@@ -19,7 +19,7 @@
 .swatch.selected{border:2px solid var(--pv-accent);background:#f8f9fa}
 .swatch.ridge{height:2px;background:var(--legend-ridge)}.swatch.column{height:2px;border-radius:4px;background:var(--legend-column);opacity:.68}
 .swatch.module{background:repeating-linear-gradient(90deg,#27303f 0 4px,#64748b 4px 5px);border:1px solid #64748b}
-.swatch.shadow{background:rgba(30,41,59,0.16);border:1px solid #64748b}
+.swatch.shadow{background:#e0e4e8;border:1px solid #c0c7ce}
 .swatch.conflict{background:var(--pv-danger);border:1px solid var(--pv-danger)}
 /* Phones: the canvas toolbar sits at the bottom, so go above it. */
 @container workbench-viewport (max-width:540px){.canvas-bottom-legend>span{display:none}.canvas-legend{margin:0;padding:0;border:0}}

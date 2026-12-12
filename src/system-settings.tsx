@@ -21,6 +21,7 @@ export type GlobalSettingsTab='library'|'params'|'project'|'advanced';
 type Props={
  initialTab:GlobalSettingsTab;moduleItems:ModuleCatalogItem[];usedModuleIds:Set<string>;
  onModuleChange:(items:ModuleCatalogItem[])=>string|null;
+ legacyAlign:boolean;legacySingles:boolean;
  defaults:ProjectLayoutDefaults;onDefaults:(next:ProjectLayoutDefaults)=>void;
  edge:number;ridge:number;onEdge:(n:number)=>void;onRidge:(n:number)=>void;
  name:string;address:string;file:ProjectFileLocation;onName:(v:string)=>void;onAddress:(v:string)=>void;
@@ -97,6 +98,8 @@ function ShadowCheckSettings({sunSettings:value,onSunSettings:onChange}:Pick<Pro
 export function GlobalSettingsDialog(p:Props){
  const [tab,setTab]=useState(p.initialTab);
  useDialog('.workbench-preferences',true,p.onClose);
+ const align=p.defaults.alignEnds??p.legacyAlign;
+ const singles=p.defaults.excludeDetachedSingles??p.legacySingles;
  const fields=[
   ['tableRows',tx('连排数量'),'layout-connected-rows','排',1,MAX_FLAT_TABLE_ROWS,1],
   ['maxColumns',tx('每排最多'),'layout-row-cap','块',1,100,1],
@@ -124,7 +127,16 @@ export function GlobalSettingsDialog(p:Props){
   <ShadowCheckSettings sunSettings={p.sunSettings} onSunSettings={p.onSunSettings}/>
  </>}
  {tab==='params'&&<div className="preferences-defaults">{fields.map(([key,label,icon,unit,min,max,step])=><NumberProperty key={key} label={label} textLabel={label} icon={icon} unit={tx(unit)} min={min} max={max} step={step}
- value={key==='edge'?p.edge:key==='ridge'?p.ridge:p.defaults[key]} onChange={v=>{if(step===1&&!Number.isInteger(v))return;if(key==='edge')p.onEdge(v);else if(key==='ridge')p.onRidge(v);else p.onDefaults({...p.defaults,[key]:v});}}/>)}</div>}
+ value={key==='edge'?p.edge:key==='ridge'?p.ridge:p.defaults[key]} onChange={v=>{if(step===1&&!Number.isInteger(v))return;if(key==='edge')p.onEdge(v);else if(key==='ridge')p.onRidge(v);else p.onDefaults({...p.defaults,[key]:v});}}/>)}
+  <div className="preferences-switch-row" title={tx('连排遇遮挡时整列退让，不保留突出单排。')}>
+   <span>{tx('多排两端对齐')}</span>
+   <ModeSwitch label={tx('多排两端对齐')} checked={align} offLabel={tx('关')} onLabel={tx('开')} onToggle={()=>p.onDefaults({...p.defaults,alignEnds:!align})}/>
+  </div>
+  <div className="preferences-switch-row" title={tx('仅保留与其他组件相邻的单块，按组件缝隙另加 5 mm 判断。')}>
+   <span>{tx('排除孤立单块')}</span>
+   <ModeSwitch label={tx('排除孤立单块')} checked={singles} offLabel={tx('关')} onLabel={tx('开')} onToggle={()=>p.onDefaults({...p.defaults,excludeDetachedSingles:!singles})}/>
+  </div>
+ </div>}
  {tab==='project'&&<div className="preferences-project">
  <label>{tx('项目名称')}<input data-1p-ignore value={p.name} onChange={e=>p.onName(e.target.value)} onBlur={()=>p.onName(p.name.trim()||tx('未命名项目'))}/></label>
  <ProjectFileRows key={p.file.path??p.file.name} file={p.file}/>

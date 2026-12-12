@@ -23,7 +23,7 @@ export function LayoutStatus({active,arrays,sunSettings,issues,needsOutline,layo
  return <details className="result-detail">
   <summary className={needsOutline||!count?'idle':layoutStale?'pending':issues.length?'blocked':shadow?'pending':'ok'}>
    <span className="result-status">{needsOutline ? tx('请先标定并圈屋面') : layoutStale ? count ? tx('待更新 · 当前显示旧布置') : active.previous?.length ? tx('待更新布置') : tx('待自动布置') : issues.length ? tx('{0} 项占地冲突',issues.length) : shadow ? shadow.title : tx('无占地冲突')}</span>
-   <span className="result-total" title={tx('当前区域')}>{count} {tx('块 ·')} <strong>{capacity.toFixed(1)} kWp</strong></span>
+   <span className="result-total" title={tx('当前区域')}><span>{tx('当前区域')}</span> {count} {tx('块 ·')} <strong>{capacity.toFixed(1)} kWp</strong></span>
   </summary>
   <div>
    {shadow&&<p className="spacing-warning">{shadow.title}：{shadow.text}</p>}
