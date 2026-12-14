@@ -66,4 +66,28 @@ html:has(.project-start.is-creating){scrollbar-gutter:stable both-edges;backgrou
 .start-phone-note{margin:0;padding:14px 8px;border-bottom:1px solid var(--pv-border);font-size:13px;line-height:1.6;color:var(--pv-text-secondary,#5d6470)}
 .start-account{position:absolute;top:28px;right:36px;display:flex;align-items:center;gap:14px;font-size:13px;color:var(--text-secondary)}.start-account span{display:flex;align-items:center;gap:6px}.start-account .ui-icon{width:16px;height:16px}.start-account button{border:0;background:transparent;padding:4px 0;color:var(--site);font-size:13px}.start-account button:hover{text-decoration:underline}
 @media(max-width:540px){.start-account{right:24px}}
+.start-cities{margin-top:28px;padding:18px 16px 14px;border:1px solid color-mix(in srgb,var(--pv-solar,#d97706) 42%,transparent);border-radius:var(--pv-radius-lg);background:color-mix(in srgb,var(--pv-solar,#d97706) 6%,#fff);box-shadow:0 10px 30px -18px color-mix(in srgb,var(--pv-solar,#d97706) 55%,transparent)}
+.start-cities h2{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:15px;font-weight:700;color:var(--pv-text)}
+.start-cities h2 small{font-size:12px;font-weight:400;color:var(--pv-text-secondary);margin-left:auto}
+.start-cities-icon{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--pv-solar,#d97706);color:#fff;place-items:center}
+.start-cities-icon .ui-icon[data-icon]{width:16px;height:16px}
+.start-cities-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:264px;overflow-y:auto}
+.start-cities-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:8px 10px;border:1px solid var(--pv-border);border-radius:var(--pv-radius-sm);background:var(--pv-surface);text-align:left;color:var(--pv-text);cursor:pointer}
+.start-cities-grid button:hover{border-color:var(--pv-solar,#d97706);background:color-mix(in srgb,var(--pv-solar,#d97706) 8%,#fff)}
+.start-cities-grid button:focus-visible{outline:2px solid var(--pv-solar,#d97706);outline-offset:1px}
+.start-cities-grid strong{font-size:13px;font-weight:600}
+.start-cities-grid small{font-size:11px;color:var(--pv-text-secondary);font-variant-numeric:tabular-nums}
+@media(max-width:540px){.start-cities-grid{grid-template-columns:1fr;max-height:220px}}
+
+.start-voltage{margin:16px 0 0;padding:12px;border:1px solid var(--pv-border);border-radius:var(--pv-radius-md);background:var(--pv-surface-subtle)}
+.start-voltage-label{display:block;margin:0 0 10px;font-size:13px;font-weight:600;color:var(--pv-text)}
+.start-voltage-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.start-voltage-options button{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--pv-border-strong);border-radius:var(--pv-radius-sm);background:var(--pv-surface);text-align:left;cursor:pointer}
+.start-voltage-options button.selected{border-color:var(--pv-success,#0d9488);background:color-mix(in srgb,var(--pv-success,#0d9488) 8%,#fff)}
+.start-voltage-options button:focus-visible{outline:2px solid var(--pv-success,#0d9488);outline-offset:1px}
+.start-voltage-name{display:flex;align-items:baseline;gap:8px;font-size:14px;font-weight:700;color:var(--pv-text)}
+.start-voltage-name b{font-size:12px;font-weight:700;color:var(--pv-success,#0d9488);background:color-mix(in srgb,var(--pv-success,#0d9488) 14%,#fff);border-radius:999px;padding:1px 8px}
+.start-voltage-options small{font-size:12px;color:var(--pv-text-secondary)}
+.start-voltage-note{margin:10px 0 0;font-size:12px;color:var(--pv-text-secondary)}
+
 .language-switch{position:absolute;top:28px;right:36px;display:grid;grid-template-columns:1fr 1fr;padding:3px;border:1px solid var(--pv-border,#dfe3e8);border-radius:999px;background:#fff}.language-switch button{min-width:76px;min-height:30px;padding:4px 14px;text-align:center;border:0;border-radius:999px;background:transparent;color:var(--pv-text-secondary,#5d6670);font:inherit;font-size:13px;cursor:pointer}.language-switch button[aria-pressed=true]{background:var(--pv-accent-soft,#e8f0fd);color:var(--pv-accent,#2563eb);font-weight:600}.language-switch button:focus-visible{outline:2px solid var(--pv-accent,#2563eb);outline-offset:1px}@media (max-width:600px){.language-switch{top:24px;right:16px}.language-switch button{min-width:64px;padding:4px 10px}}

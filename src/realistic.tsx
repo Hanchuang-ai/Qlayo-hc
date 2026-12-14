@@ -6,15 +6,15 @@ import { CarportSupports } from './carport-supports';
 import { PitchedMesh } from './pitched-mesh';
 import { GroundGrid } from './canvas-grid';
 import {MaquetteWallMaterial,MaquetteSunContext} from './maquette-material';
-import {baseImageWorldOutline,type BaseImage} from './base-image';
 import {DesignGroundMaterial} from './design-ground-material';
+import type {BaseImage} from './base-image';
 import {FlatRoofShellMesh} from './flat-roof-shell-mesh';
 import {contactSolid,roofContact,type ContactSolid,type RoofContact} from './roof-contact-geometry';
 import {RoofContactMesh} from './roof-contact-mesh';
 import {annexParapets} from './shadow-zones';
 import {flatFoundationGrid,FLAT_PAD_SIZE} from './flat-foundations';
 import { winterSun } from "./solar";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import * as T from "three";
 import { Sky } from "three/addons/objects/Sky.js";
@@ -292,6 +292,26 @@ function BoxEdges({width,height,depth,color,opacity}:{width:number;height:number
  useEffect(()=>()=>geo.dispose(),[geo]);
  return <lineSegments geometry={geo}><lineBasicMaterial color={color} transparent opacity={opacity} toneMapped={false} depthWrite={false}/></lineSegments>;
 }
+/** Ground layer rendering the imported aerial/satellite base image under the 3D scene. */
+function GroundBaseImage({base}:{base?:BaseImage}){
+ const {invalidate}=useThree();
+ const [texture,setTexture]=useState<T.Texture>();
+ useEffect(()=>{
+  if(!base||base.blank||!base.metersPerPixel||!base.url)return;
+  let disposed=false;
+  const t=new T.TextureLoader().load(base.url,()=>{if(disposed){t.dispose();return;}t.colorSpace=T.SRGBColorSpace;setTexture(t);invalidate();});
+  return()=>{disposed=true;t.dispose();};
+ },[base?.url,base?.blank,base?.metersPerPixel,invalidate]);
+ useEffect(()=>()=>texture?.dispose(),[texture]);
+ if(!texture||!base?.metersPerPixel)return null;
+ const k=base.metersPerPixel;
+ const cx=base.frame?base.frame.x+base.frame.width/2:base.width/2;
+ const cz=base.frame?base.frame.y+base.frame.height/2:base.height/2;
+ return <mesh name="ground-base-raster" position={[(base.width/2-cx)*k,-3.53,(base.height/2-cz)*k]} rotation={[-Math.PI/2,0,0]} renderOrder={1}>
+  <planeGeometry args={[base.width*k,base.height*k]}/>
+  <meshBasicMaterial map={texture} toneMapped={false} depthWrite={false}/>
+ </mesh>;
+}
 export function RealisticScene({
   quality = 'standard',
   delivery = false,
@@ -472,8 +492,8 @@ export function RealisticScene({
   }, [gl, invalidate, arrays, stress, obstacles, span, depth, solarHour,sunSettings,northAngle, wallHeight, sites,quality]);
   useLayoutEffect(()=>{const light=sunLight.current;if(light){light.shadow.camera.updateProjectionMatrix();lightTarget.updateMatrixWorld(true);light.updateMatrixWorld(true);gl.shadowMap.needsUpdate=true;invalidate();}},[span,depth,maxHeight,quality,lightTarget,gl,invalidate,environmentSun,sunPreviewTime,showRoofShadows]);
   useEffect(() => { invalidate(); }, [backgroundColor, groundColor, invalidate]);
-  const workOutline=useMemo(()=>baseImageWorldOutline(baseImage),[baseImage]);
-  const workSpan=workOutline?.reduce((size,point)=>Math.max(size,2*Math.abs(point.x-center.x),2*Math.abs(point.z-center.z)),0)??0;
+  const workOutline=useMemo(()=>undefined,[baseImage]);
+  const workSpan=0;
   const extent = Math.max(Math.hypot(span,depth,maxHeight+3.5)*.6,10),
     lightScale = Math.max(1, Math.max(span, depth,maxHeight+3.5) / 30);
   return (
@@ -513,6 +533,7 @@ export function RealisticScene({
         <planeGeometry args={[Math.max(600,workSpan+1,Math.max(span,depth)*24), Math.max(600,workSpan+1,Math.max(span,depth)*24)]} />
         {delivery?<meshBasicMaterial color="#f5f5f5" toneMapped={false}/>:<DesignGroundMaterial background={backgroundColor} ground={groundColor} width={span+40} depth={depth+40} outline={workOutline} centerX={center.x} centerZ={center.z}/>}
       </mesh>
+      {!delivery&&<GroundBaseImage base={baseImage}/>}
       {!delivery&&<mesh position={[center.x,-3.55,center.z]} rotation={[-Math.PI/2,0,0]} receiveShadow renderOrder={10}>
         <planeGeometry args={[Math.max(600,workSpan+1,Math.max(span,depth)*24), Math.max(600,workSpan+1,Math.max(span,depth)*24)]} />
         <shadowMaterial color="#777d79" opacity={0.22} depthWrite={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1}/>

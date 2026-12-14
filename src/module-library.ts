@@ -6,7 +6,7 @@ import {en} from './i18n-en';
 export type ModuleCatalogItem={id:string;name:string;spec:ModuleSpec};
 export const standardModuleId='module-standard-default';
 /** Default shared library module (mainstream 660 Wp standard panel). */
-export const defaultSharedModule:ModuleSpec={kind:'standard',width:1.134,length:2.382,power:660,gap:.02};
+export const defaultSharedModule:ModuleSpec={kind:'standard',width:1.134,length:2.382,power:720,gap:.02};
 export function projectDefaultModule(items:ModuleCatalogItem[],standardOnly:boolean){
  return items.find(item=>!standardOnly||item.spec.kind!=='lightweight');
 }

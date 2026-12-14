@@ -272,20 +272,20 @@ describe('障碍建筑与仅作遮挡屋面',()=>{
   expect(needsLayoutUpdate(laidOut,.5,[laidOut,moved])).toBe(true);
  });
 
- it('默认公用组件库仅保留单个 660 Wp 标准组件，并平滑迁移旧版内置组件缓存',()=>{
+ it('默认公用组件库仅保留单个 720 Wp 标准组件，并平滑迁移旧版内置组件缓存',()=>{
   const catalog=defaultModuleCatalog();
   expect(catalog).toHaveLength(1);
   expect(catalog[0].spec).toEqual(defaultSharedModule);
-  expect(catalog[0].spec.power).toBe(660);
+  expect(catalog[0].spec.power).toBe(720);
   expect(catalog[0].spec.length).toBe(2.382);
   expect(catalog[0].spec.width).toBe(1.134);
 
   const mem=new Map<string,string>();
   const storage={getItem:(k:string)=>mem.get(k)??null,setItem:(k:string,v:string)=>{mem.set(k,v);}};
-  // Fresh storage returns the single 660 Wp module.
+  // Fresh storage returns the single 720 Wp module.
   const fresh=readModuleLibrary(storage);
   expect(fresh.items).toHaveLength(1);
-  expect(fresh.items[0].spec.power).toBe(660);
+  expect(fresh.items[0].spec.power).toBe(720);
 
   // Legacy v1 storage containing old built-ins + a custom 700 Wp module strips legacy built-ins and preserves custom.
   mem.set('pvlane.module-library.v1',JSON.stringify({

@@ -24,7 +24,7 @@ import {PatternButton} from './area-arrange';
 import {usePhone} from './use-phone';
 import {RegionBar} from './region-bar';
 import {useWorkspaceMenus} from './use-workspace-menus';
-import {ViewportTools,CanvasHistory,CanvasOverview} from './viewport-tools';
+import {ViewportTools,CanvasHistory,CanvasCapacityTable} from './viewport-tools';
 import {sunPosition} from './sun-position';
 import { GlobalSettingsDialog, type GlobalSettingsTab } from './system-settings';
 import type {ElementArrayPreview,ElementArraySpec,ElementPatch} from './element-list';
@@ -33,6 +33,7 @@ import {carportPitch,flipCarportSlope} from './roof-direction';
 import {ImageOverlayPanel} from './image-overlay-panel';
 import {resizeOverlay} from './image-overlays';
 import {containsRect} from './drawing-geometry';
+import {deletableObstacleIds,isEditableObstacle,pickBoxedIds,projectedBox} from './element-selection';
 import {snapDrawingMove} from './drawing-snap';
 import {geographicYaw} from './roof-project';
 import {CanvasCompass,createNorthStore} from './north-compass';
@@ -44,6 +45,7 @@ import {isTextEditing,useProjectHistory} from './use-project-history';
 import {ProjectStart} from './project-start';
 import {reportReadiness} from './report-readiness';
 import {LayoutReport} from './layout-report';
+import {projectStatistics} from './project-statistics';
 import {layoutSignatureFor,roofLayoutEdges} from './layout-state';
 import {applyRegionForm,initialRegionForm,type RegionForm} from './region-form';
 import {DisplayPopover,SunPopover} from './display-popover';
@@ -130,7 +132,7 @@ function App() {
   const engine = "three";
   const [historyEpoch,setHistoryEpoch]=useState(0);
   const {roofs,setRoofs,active,setActiveId,roof,moduleSpec,layoutOptions,setLayoutOptions,wallHeight,obstacles,setObstacles,arrays,setArrays,layoutSignature,setLayoutSignature,layoutMessage,setLayoutMessage,setPrevious,
-    projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,setExtra,clearForNewBase,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
+    projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,extras,setExtra,clearForNewBase,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
   const animatedRotation=useAnimatedAngle(viewRotation,historyEpoch);
   const inspector=useRef<HTMLDivElement>(null);
 
@@ -139,6 +141,7 @@ function App() {
   const [deletedRoof,setDeletedRoof]=useState<{roof:RoofDesign;index:number;placeholder?:RoofDesign}>();
   const [importing,setImporting]=useState(false);
   const [showGrid,setShowGrid]=useState(true);
+  const [preview,setPreview]=useState(false);
   const [displayOpen,setDisplayOpen]=useState(false),[sunOpen,setSunOpen]=useState(false);
   const [navigationMode,setNavigationMode]=useState<'select'|'pan'>('select');
   const [viewCommand,setViewCommand]=useState<{id:number;factor:number}>({id:0,factor:1});
@@ -203,6 +206,7 @@ function App() {
   const fileInput=useRef<HTMLInputElement>(null);
   const [panel, setPanel] = useState('roof');
   const [layoutReportOpen,setLayoutReportOpen]=useState(false);
+  const [reportImage,setReportImage]=useState<string>();
   const [entry,setEntry]=useState<'welcome'|'new'|'workspace'>('welcome');
   const metersPerPixel=useRef(0),northStore=useMemo(createNorthStore,[]);
   // 2D measuring: on screen only, never saved. A new or opened project clears it.
@@ -240,6 +244,17 @@ function App() {
     [eyeLevel, setEyeLevel] = useState(false),
     [reset, setReset] = useState(0);
   const [fitSignal,setFitSignal]=useState(0);
+  /** Open the report and capture the current 3D view as its effect image. */
+  const openLayoutReport=useCallback(()=>{
+   setLayoutReportOpen(true);setOverlayOpen(false);setSunOpen(false);
+   if(mode!=='3d')setMode('3d');
+   let attempts=0;
+   const tryCapture=()=>{
+    try{const img=captureScene.current?.();if(img){setReportImage(img);return;}}catch{/* scene still loading */}
+    if(attempts++<25)requestAnimationFrame(()=>requestAnimationFrame(tryCapture));
+   };
+   requestAnimationFrame(()=>requestAnimationFrame(tryCapture));
+  },[mode]);
   const [stressCount,setStressCount]=useState<3000|5000|10000>(3000);
   const [quality, setQuality] = useState<import('./render-options').RenderQuality>(coreEdition?'fine':'standard'),
     [guides, setGuides] = useState(false),
@@ -285,6 +300,12 @@ function App() {
   const needsOutline=!!baseImage&&(!baseImage.metersPerPixel||!hasSelection);
   const overlappingRoofs=useMemo(()=>roofs.filter(r=>r.id!==active.id&&overlaps(roofRect(active),roofRect(r))),[roofs,active]);
   const changeAddress=(address:string)=>{setProjectAddress(address);setSunSettings(s=>locationFromAddress(s,address));};
+  /** Pick a preset city on the start screen: pre-fill the location and open the create form. */
+  const pickCity=(city:{name:string;province:string;latitude:number;longitude:number})=>{
+   setProjectAddress(city.name);
+   setSunSettings(s=>({...s,latitude:city.latitude,longitude:city.longitude,utcOffset:8,locationMode:'preset',coordinateSource:'preset',locationName:city.name}));
+   setEntry('new');
+  };
   // The next step lives on the Layout tab: open it and put focus on its main button.
   const checkLocation=()=>{if(!locationResolved(sunSettings)){setSettingsTab('project');setFileMessage(tx('必须填写可识别地点或完整经纬度，才能进行阴影校核和布置。'));return false;}if(!designRays.length){setSettingsTab('advanced');setFileMessage(tx('选定校核时段没有有效日照，请调整阴影校核设置'));return false;}return true;};
   const runLayout = (options: LayoutOptions) => {
@@ -385,12 +406,21 @@ function App() {
   /** Clicking one of several picked areas keeps them all and makes it the key. */
   const pickKey=(id:string)=>{if(selection.length>1&&selection.includes(id))pickAreas([id,...selection.filter(v=>v!==id)]);else chooseRoof(id);};
   const boxSelect=(a:Point,b:Point,add:boolean)=>{
-    if(!hasSelection||overlayOpen)return;
+    if(!hasSelection||overlayOpen||inlineDrawing||viewOnly||measureTool||mode!=='top')return;
     const rad=viewRotation*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
     const proj=(p:Point)=>({u:p.x*c-p.z*s,v:p.x*s+p.z*c});
-    const pa=proj(a),pb=proj(b);
-    const u0=Math.min(pa.u,pb.u),u1=Math.max(pa.u,pb.u),v0=Math.min(pa.v,pb.v),v1=Math.max(pa.v,pb.v);
-    const inside=roofs.filter(r=>corners(roofRect(r)).every(p=>{const q=proj(p);return q.u>=u0&&q.u<=u1&&q.v>=v0&&q.v<=v1;})).map(r=>r.id);
+    const box=projectedBox(a,b,proj);
+    // The 屋面要素 tab edits elements of the current area: the drag box picks those elements,
+    // while the 布置 tab keeps the existing drag-box multi-selection of areas.
+    if(panel==='roof'&&activeSelected&&!running&&!stress){
+      const inside=pickBoxedIds(active.obstacles,o=>corners(worldObstacle(o,active)),box,proj,isEditableObstacle);
+      if(inside.length){
+        const ids=add?[...new Set([...objectSelection,...inside])]:inside;
+        setActiveSelected(true);setSelected(null);setSelectedObstacle(ids[0]);setPickedObjects(ids.slice(1));setCollapsed(false);
+      }
+      return;
+    }
+    const inside=roofs.filter(r=>corners(roofRect(r)).every(p=>{const q=proj(p);return q.u>=box.u0&&q.u<=box.u1&&q.v>=box.v0&&q.v<=box.v1;})).map(r=>r.id);
     if(inside.length)pickAreas(add?[...selection,...inside.filter(id=>!selection.includes(id))]:inside);
   };
   /** Align and pattern on the Area tab. A pattern shows live while its popover is open; `patternBase` holds the design to go back to. */
@@ -418,12 +448,17 @@ function App() {
     setFileMessage(tx('已对齐到 {0}',key.name));
   };
   const deleteObjects=(ids:string[])=>{
-    const gone=new Set(ids);
-    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...r,obstacles:cleanupBrokenArrayGroups(r.obstacles.filter(o=>!gone.has(o.id))),arrays:r.arrays.filter(a=>!a.hostObstacleId||!gone.has(a.hostObstacleId))}));
+    if(viewOnly||inlineDrawing||running||stress)return;
+    // Only editable elements of the active area may be removed: locked ones stay in the model.
+    const removable=deletableObstacleIds(ids,active.obstacles);
+    if(!removable.length)return;
+    const gone=new Set(removable),skipped=ids.length-removable.length;
+    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:invalidateRoofLayoutForElements(r,
+      cleanupBrokenArrayGroups(r.obstacles.filter(o=>!gone.has(o.id))))));
     if(selectedObstacleId&&gone.has(selectedObstacleId))setSelectedObstacle(null);
     setPickedObjects(prev=>prev.filter(id=>!gone.has(id)));
-
-    if(ids.length>1)setFileMessage(tx('已删除 {0} 个对象，可按 Ctrl+Z 撤回',ids.length));
+    if(skipped)setFileMessage(tx('已删除 {0} 个对象，跳过 {1} 个锁定或不可编辑的对象，可按 Ctrl+Z 撤回',removable.length,skipped));
+    else if(removable.length>1)setFileMessage(tx('已删除 {0} 个对象，可按 Ctrl+Z 撤回',removable.length));
   };
   const duplicateObjects=(ids:string[])=>{
     let list=active.obstacles;const made:string[]=[];
@@ -454,7 +489,7 @@ function App() {
         const nextTop=o.topLayout&&patch.topLayout?patch.topLayout:o.topLayout;
         const topChanged=o.topLayout&&nextTop&&(o.topLayout.enabled!==nextTop.enabled||o.topLayout.tilt!==nextTop.tilt||o.topLayout.edge!==nextTop.edge||annexParapetHeight(o.topLayout)!==annexParapetHeight(nextTop));
         if(sizeChanged||nextHeight!==o.height||topChanged)affectsLayout=true;
-        return {...o,name:nextName,height:nextHeight,width:nextWidth,depth:nextDepth,...(nextTop?{topLayout:nextTop}:{})};
+        return {...o,name:nextName,height:nextHeight,width:nextWidth,depth:nextDepth,...(nextTop?{topLayout:nextTop}:{}),...(patch.locked!==undefined?{locked:patch.locked}:{})};
       });
       if(affectsLayout)return invalidateRoofLayoutForElements(r,nextObstacles);
       const next={...r,obstacles:nextObstacles};
@@ -685,18 +720,19 @@ function App() {
     if(t.kind!=='object')return;
     if(panel==='roof'&&!running&&!stress){
       const ids=new Set(t.roofId===active.id&&objectSelection.includes(t.objectId)?objectSelection:[t.objectId]);
-      setRoofs(rs=>rs.map(r=>{const o=r.id===t.roofId?r.obstacles.find(v=>v.id===t.objectId):undefined;if(!o)return r;
+      setRoofs(rs=>rs.map(r=>{const o=r.id===t.roofId?r.obstacles.find(v=>v.id===t.objectId):undefined;if(!o||o.locked)return r;
+        const movingIds=new Set([...ids].filter(id=>!r.obstacles.some(v=>v.id===id&&v.locked)));
         const p=toLocal({x,z},r);
         let dx=p.x-o.x,dz=p.z-o.z;
         const boundary={x:0,z:0,yaw:0,...r.roof};
-        const moving=r.obstacles.filter(v=>ids.has(v.id)).map(v=>({...v,x:v.x+dx,z:v.z+dz}));
-        const targets=[boundary,...r.obstacles.filter(v=>!ids.has(v.id))];
+        const moving=r.obstacles.filter(v=>movingIds.has(v.id)).map(v=>({...v,x:v.x+dx,z:v.z+dz}));
+        const targets=[boundary,...r.obstacles.filter(v=>!movingIds.has(v.id))];
         const snap=unit?snapDrawingMove(moving.map(corners),targets.map(corners),unit):undefined;
         if(snap&&moving.every(m=>containsRect(boundary,{...m,x:m.x+snap.x,z:m.z+snap.z}))){
           dx+=snap.x;dz+=snap.z;
         }
         if(Math.abs(dx)+Math.abs(dz)<1e-9)return r;
-        return invalidateRoofLayoutForElements(r,r.obstacles.map(v=>ids.has(v.id)?{...v,x:v.x+dx,z:v.z+dz}:v));}));
+        return invalidateRoofLayoutForElements(r,r.obstacles.map(v=>movingIds.has(v.id)?{...v,x:v.x+dx,z:v.z+dz}:v));}));
       return;
     }
   };
@@ -742,19 +778,70 @@ function App() {
   };
   const show3D=useCallback(()=>{setMode('3d');setOverlayOpen(false);setMeasureTool(null);},[]);
   const addonContext:AddonContext={project:projectDocument,active,running,setExtra,save,capture3D:mode==='3d'?()=>captureScene.current?.():undefined,show3D,close:()=>setAddonOpen(null)};
-  function downloadLayoutImage(options:LayoutImageOptions){
-    setCaptureError('');
-    try{
-      if(!captureScene.current)throw new Error(tx('画布正在加载，请稍后再试'));
-      const link=document.createElement('a');
-      link.href=captureScene.current(options);
-      const site=options.scope==='site'?active.name.trim():undefined;
-      const name=[projectName.trim()||tx('屋面方案'),site,mode==='top'?tx('2D 布置图'):tx('3D 布置图')].filter(Boolean).join(' - ');
-      link.download=name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'.png';
-      link.click();
-    }catch(error){
-      setCaptureError(error instanceof Error&&error.name==='Error'?error.message:tx('图片导出失败'));
-    }
+  /** Draw the per-roof capacity table onto a 2D layout image's bottom-right corner. */
+  function composeCapacityTable(dataUrl:string, roofs:RoofDesign[]):Promise<string>{
+   return new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>{
+     try{
+      const canvas=document.createElement('canvas');
+      canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d')!;
+      ctx.drawImage(img,0,0);
+      const rows=projectStatistics(roofs.filter(r=>!r.shadingOnly)).regions.map(r=>({
+       name:r.name,count:r.count,capacity:r.capacity,area:r.isCarport?r.carportArea:r.slopeArea,
+      }));
+      if(rows.length===0){resolve(dataUrl);return;}
+      const s=2,pad=10,headH=26,rowH=24,colW=[64,44,78,62],margin=14;
+      const tw=colW.reduce((a,b)=>a+b,0)+pad*2;
+      const th=headH+rows.length*rowH+rowH+pad*2;
+      const bx=canvas.width-margin*s-tw*s,by=canvas.height-margin*s-th*s;
+      ctx.fillStyle='rgba(255,255,255,.95)';
+      ctx.beginPath();ctx.roundRect(bx,by,tw*s,th*s,8*s);ctx.fill();
+      ctx.strokeStyle='#d1d5db';ctx.lineWidth=s;
+      ctx.beginPath();ctx.roundRect(bx+.5*s,by+.5*s,tw*s-s,th*s-s,8*s);ctx.stroke();
+      const heads=[tx('屋顶'),tx('数量'),tx('容量 kWp'),tx('面积 ㎡')];
+      ctx.font=`600 ${12*s}px "Segoe UI","Microsoft YaHei",sans-serif`;
+      ctx.fillStyle='#6b7280';ctx.textAlign='center';
+      let x=bx+pad*s;
+      heads.forEach((h,i)=>{ctx.fillText(h,x+colW[i]*s/2,by+pad*s+headH*s/2+4*s);x+=colW[i]*s;});
+      ctx.font=`${12*s}px "Segoe UI","Microsoft YaHei",sans-serif`;
+      ctx.fillStyle='#111827';
+      let y=by+pad*s+headH*s;
+      rows.forEach(r=>{
+       x=bx+pad*s;
+       const vals=[r.name,String(r.count),r.capacity.toFixed(2),r.area.toFixed(0)];
+       vals.forEach((v,i)=>{ctx.textAlign=i===0?'left':'right';ctx.fillText(v,i===0?x+4*s:x+colW[i]*s-4*s,y+rowH*s/2+4*s);x+=colW[i]*s;});
+       y+=rowH*s;
+      });
+      const tot=rows.reduce((a,r)=>({count:a.count+r.count,capacity:a.capacity+r.capacity,area:a.area+r.area}),{count:0,capacity:0,area:0});
+      ctx.strokeStyle='#d1d5db';ctx.lineWidth=s;
+      ctx.beginPath();ctx.moveTo(bx+pad*s,y);ctx.lineTo(bx+tw*s-pad*s,y);ctx.stroke();
+      ctx.font=`700 ${12*s}px "Segoe UI","Microsoft YaHei",sans-serif`;
+      x=bx+pad*s;
+      [tx('合计'),String(tot.count),tot.capacity.toFixed(2),tot.area.toFixed(0)].forEach((v,i)=>{ctx.textAlign=i===0?'left':'right';ctx.fillText(v,i===0?x+4*s:x+colW[i]*s-4*s,y+rowH*s/2+4*s);x+=colW[i]*s;});
+      resolve(canvas.toDataURL('image/png'));
+     }catch{resolve(dataUrl);}
+    };
+    img.onerror=()=>resolve(dataUrl);
+    img.src=dataUrl;
+   });
+  }
+  async function downloadLayoutImage(options:LayoutImageOptions){
+   setCaptureError('');
+   try{
+    if(!captureScene.current)throw new Error(tx('画布正在加载，请稍后再试'));
+    let href=captureScene.current(options);
+    if(mode==='top')href=await composeCapacityTable(href,roofs);
+    const link=document.createElement('a');
+    link.href=href;
+    const site=options.scope==='site'?active.name.trim():undefined;
+    const name=[projectName.trim()||tx('屋面方案'),site,mode==='top'?tx('2D 布置图'):tx('3D 布置图')].filter(Boolean).join(' - ');
+    link.download=name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'.png';
+    link.click();
+   }catch(error){
+    setCaptureError(error instanceof Error&&error.name==='Error'?error.message:tx('图片导出失败'));
+   }
   }
   const openAddon=workbenchAddons().find(a=>a.id===addonOpen);
   const recentFile=(r:NonNullable<Awaited<ReturnType<typeof readRecent>>>)=>new File([r.text],r.summary.fileName??`${r.summary.name}.json`,{type:'application/json'});
@@ -936,11 +1023,11 @@ function App() {
   };
   const drawingEditor=imageOpen && baseImage && <ImageEditor allowRoofDimensions={roofDimensions} key={drawingIntent==='cut-spans'?`cut-${active.id}`:undefined} viewRotation={animatedRotation} onViewRotation={setViewRotation} hasExistingRegions={hasSelection} embedded={inlineDrawing} toolbarAnchor={canopyDrawing?'roof-canopy':layoutAreaOpen?'layout-limit':objectDrawing?'elements':'roof'} layoutArea={canopyEditor??limitedAreaEditor} draftObject={objectDrawing?objectDraft??undefined:undefined} onDraftObject={setObjectDraft} onObjectCommit={commitDrawingObject} panMode={navigationMode==='pan'} fitSignal={drawingFitSignal} onViewChange={inlineDrawing?v=>setRestoredDrawingView({...v}):undefined} draftRegion={areaDrawing?drawingDraft??undefined:undefined} onDraftRegion={setDrawingDraft} building={creatingBuilding} imageOverlays={imageOverlays} obstacleHeight={obstacleHeight} onObstacleHeight={setObstacleHeight} onUndo={history.undo} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} intent={drawingIntent} initialForm={drawingForm} initialTool={drawingTool} initialView={drawingIntent==='crop'?undefined:drawingView.current??(inlineDrawing&&baseImage?.blank&&drawingIntent!=='reshape'&&drawingIntent!=='reshape-object'&&drawingIntent!=='horizon'&&drawingIntent!=='cut-spans'?blankDrawingInitialView(baseImage):undefined)} onViewClose={v=>{if(drawingIntent==='crop')return;drawingView.current=v;setRestoredDrawingView({...v});}} base={baseImage} roofs={roofs} activeId={active.id} activeObjectId={selectedObstacleId} onBase={setBaseImage} onRoofs={next=>setRoofs(next.map(bindModule))} onActive={chooseRoof} onClose={()=>{setLayoutAreaOpen(false);setCanopyDrawing(undefined);setLimitDrawingIndex(undefined);setObjectDraft(null);setDrawingDraft(null);setImageOpen(false);setMode('top');if(drawingIntent==='crop'){setOverlayOpen(true);return;}if(drawingIntent==='horizon'||drawingIntent==='cut-spans')return;setPanel(layoutAreaOpen?'layout':'roof');}}/>;
   const calibrationView=calibration&&<CalibrationWorkspace base={calibration.base} recalibrating={calibration.mode==='rescale'} roofs={hasSelection?roofs:[]} onCancel={cancelCalibration} onConfirm={confirmCalibration}/>;
-  if(entry!=='workspace')return calibrationView??<ProjectStart sunSettings={sunSettings} onSunSettings={setSunSettings} pendingDrawing={baseImage&&!baseImage.metersPerPixel?baseImage.name:undefined} name={projectName} address={projectAddress} onName={setProjectName} onAddress={changeAddress} phone={phone} creating={entry==='new'} busy={importing} message={fileMessage} recent={recent} restoring={restoring} onOpenRecent={id=>void openRecent(id)} onRemoveRecent={id=>void deleteRecent(id)} onNew={createBlankProject} onBack={()=>setEntry('welcome')} onOpen={openFile} onCreate={(mode,file)=>{if(!locationResolved(sunSettings)){setFileMessage(tx('请先填写可识别地点或完整经纬度。'));return;}setFileMessage('');if(mode==='drawing'){if(!file&&baseImage&&!baseImage.metersPerPixel){setCalibration({mode:'rescale',base:baseImage});}else void loadImage(file);}else{const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);setImageOpen(false);setHistoryEpoch(n=>n+1);setEntry('workspace');}}}/>;
+  if(entry!=='workspace')return calibrationView??<ProjectStart sunSettings={sunSettings} onSunSettings={setSunSettings} pendingDrawing={baseImage&&!baseImage.metersPerPixel?baseImage.name:undefined} name={projectName} address={projectAddress} onName={setProjectName} onAddress={changeAddress} phone={phone} creating={entry==='new'} busy={importing} message={fileMessage} recent={recent} restoring={restoring} onOpenRecent={id=>void openRecent(id)} onRemoveRecent={id=>void deleteRecent(id)} onNew={createBlankProject} onBack={()=>setEntry('welcome')} onOpen={openFile} onPickCity={pickCity} voltageLevel={extras.voltageLevel??'low'} onVoltageLevel={v=>setExtra('voltageLevel',v)} onCreate={(mode,file)=>{if(!locationResolved(sunSettings)){setFileMessage(tx('请先填写可识别地点或完整经纬度。'));return;}setFileMessage('');if(mode==='drawing'){if(!file&&baseImage&&!baseImage.metersPerPixel){setCalibration({mode:'rescale',base:baseImage});}else void loadImage(file);}else{const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);setImageOpen(false);setHistoryEpoch(n=>n+1);setEntry('workspace');}}}/>;
   return (<>
     {calibrationView}
     <main inert={!!calibration}>
-      {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending:[]} onClose={()=>setLayoutReportOpen(false)}/>}
+      {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending:[]} voltageLevel={extras.voltageLevel??'low'} address={projectAddress} effectImage={reportImage} onClose={()=>setLayoutReportOpen(false)}/>}
       {openAddon?.early&&openAddon.panel?.(addonContext)}
 
       {settingsTab&&<GlobalSettingsDialog initialTab={settingsTab} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} defaults={defaults} onDefaults={v=>setExtra('layoutDefaults',v)} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>}
@@ -954,7 +1041,7 @@ function App() {
 
       {newProjectOpen&&<NewProjectDialog saving={saving} error={startsWithText(fileMessage,'保存失败：{0}')?fileMessage:undefined} onCancel={()=>setNewProjectOpen(false)} onDiscard={createBlankProject} onSave={async()=>{if(await save())createBlankProject();}}/>}
       <section className={`workspace workspace-forma${inlineDrawing?' is-drawing':''}`}>
-        <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{setOverlayOpen(false);if(id==='report'&&coreEdition){setLayoutReportOpen(true);return;}setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen} stress={stress}
+        <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{setOverlayOpen(false);if(id==='report'&&coreEdition){openLayoutReport();return;}setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen} stress={stress}
           fileInput={fileInput} fileName={projectFile.name} onDeliver={coreEdition?undefined:()=>{setOverlayOpen(false);setPanel('report');setCollapsed(false);}} onSave={()=>void save()}
           overlayOpen={overlayOpen} onToggleOverlay={()=>{
             if(overlayOpen){setOverlayOpen(false);return;}
@@ -1012,7 +1099,7 @@ function App() {
               <div className="deliver-sub">{hasSelection?roofs.length:0} {tx('个区域')} · {tx('{0} 块',total.count)}</div>
             </div>
             {hasSelection&&(pending.length?<div className="report-readiness pending"><Icon name="info"/><span title={pending.join('、')}>{tx('{0} 个区域待更新，请先更新布置',pending.length)}</span></div>:<div className="report-readiness ready"><Icon name="check"/><span>{tx('布置已准备')}</span></div>)}
-            <button type="button" className="primary-action report-primary" disabled={stress||running||!hasSelection} onClick={()=>setLayoutReportOpen(true)}>{tx('预览报告')}</button>
+            <button type="button" className="primary-action report-primary" disabled={stress||running||!hasSelection} onClick={()=>openLayoutReport()}>{tx('预览报告')}</button>
           </section>}
 
 
@@ -1097,14 +1184,15 @@ function App() {
             onMeasure={t=>{setSunOpen(false);setMeasureTool(v=>v===t?null:t);setMode('top');setStress(false);setNavigationMode('select');setOverlayOpen(false);}}
             onTogglePan={()=>{setNavigationMode(v=>v==='pan'?'select':'pan');setMeasureTool(null);}} onFit={()=>{if(inlineDrawing)setDrawingFitSignal(n=>n+1);else setFitSignal(n=>n+1);}}
             onToggleDisplay={coreEdition?undefined:()=>{setDisplayOpen(v=>!v);setSunOpen(false);setOverlayOpen(false);}} onToggleSun={()=>{setSunOpen(v=>!v);setDisplayOpen(false);setOverlayOpen(false);}}
+            preview={preview} onTogglePreview={()=>setPreview(v=>!v)}
             align={!viewOnly&&hasSelection&&activeSelected&&panel==='roof'?(selectedObstacle?{count:objectSelection.length,keyName:selectedObstacle.name,onAlign:alignObjects}:{count:selection.length,keyName:active.name,onAlign:alignSelection}):undefined}/>
           {!viewOnly&&<CanvasHistory history={history} disabled={importing||saving||running||imageOpen}/>}
           {mode==='3d'&&sunOpen&&<SunPopover showWinterCheck={showWinterCheck} onShowWinterCheck={setShowWinterCheck} sunSettings={sunSettings} onSunSettings={setSunSettings} previewTime={sunPreviewTime} onPreviewTime={setSunPreviewTime} showShadows={showShadows} onShowShadows={setShowShadows} onClose={()=>setSunOpen(false)}/>}
           {!coreEdition&&displayOpen&&<DisplayPopover showGrid={showGrid} onShowGrid={setShowGrid} directionMarkerStyle={directionMarkerStyle} onDirectionMarkerStyle={changeDirectionMarkerStyle} arrayDimensions={arrayDimensions} onArrayDimensions={setArrayDimensions} stressCount={stressCount} onStressCount={setStressCount} backgroundColor={backgroundColor} groundColor={groundColor} quality={quality} guides={guides} stress={stress} running={running} progress={progress} report={report} count={total.count} onBackground={setBackgroundColor} onGround={setGroundColor} onQuality={value=>{setQuality(value);setRun(0);setProgress('');setReport(null);}} onGuides={setGuides} onStartTest={()=>{setMode('3d');setStress(true);setGuides(false);setReport(null);setProgress(tx('第 1/3 轮预热 · 5 秒'));setRun(n=>n+1);}} onStopTest={()=>{setRun(0);setProgress(tx('已停止'));}} onResetTest={()=>{setStress(false);setRun(0);setProgress('');setReset(n=>n+1);}} onClose={()=>setDisplayOpen(false)}/>}
           <div className="canvas-bottom-controls">
-           <CanvasOverview total={total} regionCount={hasSelection?roofs.filter(r=>!r.shadingOnly).length:0}/>
-           <CanvasCompass store={northStore} viewRotation={mode==='top'?viewRotation:0} onResetRotation={mode==='top'?()=>setViewRotation(0):undefined}/>
+           <CanvasCapacityTable roofs={roofs}/>
           </div>
+          <CanvasCompass store={northStore} viewRotation={mode==='top'?viewRotation:0} onResetRotation={mode==='top'?()=>setViewRotation(0):undefined}/>
           {measureTool&&mode==='top'&&<div className="measure-hint">
            <span role="status">{measureTool==='distance'?tx('点两点测距离 · 按住 Shift 水平/竖直 · Esc 退出'):tx('依次点各角，点回起点或双击结束 · Backspace 撤回一点 · Esc 退出')}</span>
            <button type="button" className="icon-button" title={tx('退出测量')} aria-label={tx('退出测量')} onClick={()=>setMeasureTool(null)}><Icon name="close"/></button>
@@ -1124,7 +1212,7 @@ function App() {
               imageOverlays={imageOverlays} editingOverlay={overlayOpen} selectedOverlayId={selectedOverlay}
               baseImage={baseImage?.metersPerPixel?{...baseImage,frame:baseImage.frame??{x:0,y:0,width:baseImage.width,height:baseImage.height}}:baseImage}
               onCaptureReady={setSceneCapture}
-              onScale={value=>{metersPerPixel.current=value;}} onNorth={northStore.set} measureTool={measureTool} measureClear={measureClear} onMeasureCount={setMeasureCount} showGrid={showGrid} showSiteLabels={!inlineDrawing}
+              onScale={value=>{metersPerPixel.current=value;}} onNorth={northStore.set} measureTool={measureTool} measureClear={measureClear} onMeasureCount={setMeasureCount} showGrid={showGrid&&!preview} showSiteLabels={!inlineDrawing}
               sites={sceneSites}
               focus={bounds}
               onDrawingView={v=>{if(!imageOpen&&(hasSelection||!baseImage?.blank))drawingView.current=v;}}

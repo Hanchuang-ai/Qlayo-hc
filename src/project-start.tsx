@@ -1,4 +1,5 @@
 import {locationResolved} from './location-presets';
+import {voltageLevels,type VoltageLevel} from './electrical';
 import {SunLocation} from './sun-controls';
 import type {SunSettings} from './sun-position';
 import {BrandLogo} from './brand-logo';
@@ -11,7 +12,7 @@ import {aiDesignOn} from './workbench-addons';
 import './project-start.css';
 import {tx} from './i18n';
 
-export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,address,onName,onAddress,phone,creating,message,busy,recent,restoring,onOpenRecent,onRemoveRecent,onNew,onBack,onOpen,onCreate}:{sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;pendingDrawing?:string;name:string;address:string;onName:(v:string)=>void;onAddress:(v:string)=>void;phone?:boolean;creating:boolean;message:string;busy:boolean;recent:RecentProject[];restoring:boolean;onOpenRecent:(id:string)=>void;onRemoveRecent:(id:string)=>void;onNew:()=>void;onBack:()=>void;onOpen:(file?:File)=>Promise<void>;onCreate:(mode:'blank'|'drawing',file?:File)=>void}){
+export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,address,onName,onAddress,phone,creating,message,busy,recent,restoring,onOpenRecent,onRemoveRecent,onNew,onBack,onOpen,onCreate,onPickCity,voltageLevel,onVoltageLevel}:{sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;pendingDrawing?:string;name:string;address:string;onName:(v:string)=>void;onAddress:(v:string)=>void;phone?:boolean;creating:boolean;message:string;busy:boolean;recent:RecentProject[];restoring:boolean;onOpenRecent:(id:string)=>void;onRemoveRecent:(id:string)=>void;onNew:()=>void;onBack:()=>void;onOpen:(file?:File)=>Promise<void>;onCreate:(mode:'blank'|'drawing',file?:File)=>void;onPickCity:(city:{name:string;province:string;latitude:number;longitude:number})=>void;voltageLevel:VoltageLevel;onVoltageLevel:(v:VoltageLevel)=>void}){
  const [coordinateDraft,setCoordinateDraft]=useState(false);
  const input=useRef<HTMLInputElement>(null);
  const [opening,setOpening]=useState(false);
@@ -33,6 +34,14 @@ export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,addr
      <label>{tx('项目名称')}<input data-1p-ignore aria-label={tx('新建项目名称')} value={name} onChange={e=>onName(e.target.value)} onBlur={()=>{if(!name.trim())onName(tx('未命名项目'));}}/></label>
      <label>{tx('项目地点')}<input data-1p-ignore aria-label={tx('新建项目地点')} placeholder={tx('例如：北京市海淀区')} value={address} onChange={e=>onAddress(e.target.value)}/></label>
      <SunLocation address={address} onDraftChange={setCoordinateDraft} value={sunSettings} onChange={onSunSettings}/>
+     <div className="start-voltage" role="radiogroup" aria-label={tx('项目类型（接入电压等级）')}>
+      <span className="start-voltage-label">{tx('项目类型（接入电压等级）')}</span>
+      <div className="start-voltage-options">{voltageLevels.map(v=><button key={v.level} type="button" className={voltageLevel===v.level?'selected':''} aria-pressed={voltageLevel===v.level} onClick={()=>onVoltageLevel(v.level)}>
+       <span className="start-voltage-name">{v.label}<b>{v.voltage}</b></span>
+       <small>{v.capacities.join(' / ')} kW</small>
+      </button>)}</div>
+      <p className="start-voltage-note">{tx('影响报告页逆变器可选规格，之后仍可随时切换。')}</p>
+     </div>
     </div>
     <div className="start-actions start-create-actions">
      <button type="button" className="start-entry-button" title={pendingDrawing??tx('支持图片/PDF')} disabled={!canCreate} onClick={()=>pendingDrawing?onCreate('drawing'):drawingInput.current?.click()}><Icon name="underlay-plan"/>{busy?tx('正在导入…'):pendingDrawing?tx('继续标定'):tx('导入底图')}</button>

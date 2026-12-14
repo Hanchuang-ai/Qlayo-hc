@@ -36,7 +36,7 @@ export function horizonCalibrationAngle(a:Point,b:Point,currentDeg=0){
  const target=((currentDeg+delta+180)%360+360)%360-180;
  return Math.abs(target)<.05?0:Number(target.toFixed(2));
 }
-export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layoutArea,draftObject,onDraftObject,onObjectCommit,onRegionCreated,panMode=false,fitSignal=0,onViewChange,embedded=false,hasExistingRegions,draftRegion,onDraftRegion,building=false,imageOverlays=[],obstacleHeight=1,onObstacleHeight,onUndo,onRedo,canUndo,canRedo,base,roofs,activeId,activeObjectId,onBase,onRoofs,onActive,onClose,initialView,onViewClose,initialTool,initialForm,intent='create',viewRotation=0,onViewRotation}:{allowRoofDimensions?:boolean;toolbarAnchor?:'roof'|'elements'|'layout-limit'|'roof-canopy';layoutArea?:{apply:(points:Point[],yaw:number)=>void;clear?:()=>void;initial?:Rect;canopy?:boolean;problem?:(points:Point[],yaw:number)=>string};draftObject?:Obstacle;onDraftObject?:(object:Obstacle)=>void;onObjectCommit?:(object:Obstacle,previous?:Obstacle)=>void;onRegionCreated?:(region:RoofDesign)=>void;panMode?:boolean;fitSignal?:number;onViewChange?:(view:View)=>void;embedded?:boolean;hasExistingRegions?:boolean;draftRegion?:RoofDesign;onDraftRegion?:(region:RoofDesign)=>void;building?:boolean;imageOverlays?:import('./image-overlays').ImageOverlay[];obstacleHeight?:number;onObstacleHeight?:(height:number)=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;intent?:'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans';initialForm?:RegionForm;initialTool?:'roof'|'carport'|'obstacle'|'keepout';initialView?:View;onViewClose?:(v:View)=>void;base:BaseImage;roofs:RoofDesign[];activeId:string;activeObjectId?:string|null;onBase:(b:BaseImage)=>void;onRoofs:(r:RoofDesign[])=>void;onActive:(id:string)=>void;onClose:()=>void;viewRotation?:number;onViewRotation?:(deg:number)=>void}){
+export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layoutArea,draftObject,onDraftObject,onObjectCommit,onRegionCreated,panMode=false,fitSignal=0,onViewChange,embedded=false,hasExistingRegions,draftRegion,onDraftRegion,building=false,imageOverlays=[],obstacleHeight=1,onObstacleHeight,onUndo,onRedo,canUndo,canRedo,base,roofs,activeId,activeObjectId,onBase,onRoofs,onActive,onClose,initialView,onViewClose,initialTool,initialForm,intent='create',viewRotation=0,onViewRotation}:{allowRoofDimensions?:boolean;toolbarAnchor?:'roof'|'elements'|'layout-limit'|'roof-canopy';layoutArea?:{apply:(points:Point[],yaw:number)=>void;clear?:()=>void;initial?:Rect;canopy?:boolean;problem?:(points:Point[],yaw:number)=>string};draftObject?:Obstacle;onDraftObject?:(object:Obstacle|null)=>void;onObjectCommit?:(object:Obstacle,previous?:Obstacle)=>void;onRegionCreated?:(region:RoofDesign)=>void;panMode?:boolean;fitSignal?:number;onViewChange?:(view:View)=>void;embedded?:boolean;hasExistingRegions?:boolean;draftRegion?:RoofDesign;onDraftRegion?:(region:RoofDesign)=>void;building?:boolean;imageOverlays?:import('./image-overlays').ImageOverlay[];obstacleHeight?:number;onObstacleHeight?:(height:number)=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;intent?:'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans';initialForm?:RegionForm;initialTool?:'roof'|'carport'|'obstacle'|'keepout';initialView?:View;onViewClose?:(v:View)=>void;base:BaseImage;roofs:RoofDesign[];activeId:string;activeObjectId?:string|null;onBase:(b:BaseImage)=>void;onRoofs:(r:RoofDesign[])=>void;onActive:(id:string)=>void;onClose:()=>void;viewRotation?:number;onViewRotation?:(deg:number)=>void}){
  const cropping=intent==='crop';
  const horizonOnly=intent==='horizon';
  const cuttingSpans=intent==='cut-spans';
@@ -221,7 +221,6 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    onRoofs([...existing,created]);onActive(created.id);onBase({...base,frame:{x:0,y:0,width:base.width,height:base.height}});setNotice(tx('{0} 已添加',created.name));if(!continuous){onRegionCreated?.(created);finish();return;}
   }else{
    if(!containsRect(roofRect(active),r)){setNotice(tx('障碍物须位于当前选中屋面内'));return;}
-   if(active.obstacles.length>=100){setNotice(tx('当前屋面障碍物已达 100 个'));return;}
    if(r.width<.2||r.depth<.2){setNotice(tx('障碍物边长至少 0.2m'));return;}
    if(embedded&&draftObject&&!finalize){
     try{const staged=drawingObjectGeometry(active,draftObject,r);onDraftObject?.(staged);setPendingRect(r);setPendingRedo(undefined);setPoints([]);setHover(undefined);setPointRedo([]);setNotice(tx('轮廓已绘制，可调整参数后确认'));}catch(error){setNotice((error as Error).message);}return;
@@ -229,7 +228,14 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    const prefix=tool==='keepout'?tx('禁布区'):building?tx('附属建筑'):tx('障碍物');
    const o=draftObject?{...drawingObjectGeometry(active,draftObject,r),name:draftObject.name.trim()||initialObjectName.current||`${prefix} ${active.obstacles.length+1}`}:{...r,...toLocal(r,active),yaw:r.yaw-active.yaw,id:newId(),kind:tool==='keepout'?'keepout' as const:'obstacle' as const,...(building&&tool==='obstacle'?{topLayout:{enabled:false,tilt:10,edge:.5,parapetHeight:DEFAULT_ANNEX_PARAPET_HEIGHT}}:{}),name:`${prefix} ${active.obstacles.length+1}`,height:tool==='keepout'?0:obstacleHeight};
    const object=draftObject?o:drawingObjectGeometry(active,o,r);
-   onRoofs(roofs.map(s=>s.id===active.id?embedded?appendDrawingObject(s,object):{...s,obstacles:[...s.obstacles,object]}:s));setNotice(tx('已添加到 {0}',active.name));if(embedded){onObjectCommit?.(object);finish();return;}
+   onRoofs(roofs.map(s=>s.id===active.id?embedded?appendDrawingObject(s,object):{...s,obstacles:[...s.obstacles,object]}:s));
+   if(embedded){
+    onObjectCommit?.(object);
+    /* Continuous placement: keep drawing the next object until the user closes the editor. */
+    onDraftObject?.(null);setPendingRect(undefined);setPendingRedo(undefined);setPointRedo([]);setPoints([]);setHover(undefined);setEdited(undefined);
+    setNotice(tx('已添加到 {0}，可继续绘制下一个',active.name));return;
+   }
+   setNotice(tx('已添加到 {0}',active.name));
   }
   setPoints([]);
  }

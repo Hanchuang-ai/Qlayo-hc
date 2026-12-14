@@ -3,6 +3,7 @@ import {blankDrawing} from './base-image';
 import {sceneReady} from './scene-ready';
 import {footprintCenter,insidePolygon,segmentDistance} from './polygon';
 import {FootprintGeometry,footprintLines} from './footprint-mesh';
+import { PitchedMesh } from './pitched-mesh';
 import {arrayLocationDimensions} from './array-dimensions';
 import { CanopyWalkwayPlan,CarportSupports } from './carport-supports';
 import {gableRidgeLine,pitchSegments,carportColumnEdge} from './roof-direction';
@@ -69,38 +70,64 @@ function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number
   })}
  </group>;
 }
-const PLAN_TAG_HEIGHT=22;
-const planNumberFont=(carport:boolean)=>carport?'italic 700 24px Georgia, serif':'600 22px "Inter Variable","Segoe UI",sans-serif';
-const planCapacityFont='500 20px "SFMono-Regular",Consolas,monospace';
-function tagMetrics(ctx:CanvasRenderingContext2D,capacity:string){
- const numberWidth=PLAN_TAG_HEIGHT;
+const PLAN_TAG_HEIGHT=36;
+const planNameFont='700 30px "Inter Variable","Segoe UI",sans-serif';
+const planCapacityFont='700 30px "SFMono-Regular",Consolas,monospace';
+function tagMetrics(ctx:CanvasRenderingContext2D,name:string,capacity:string){
+ ctx.font=planNameFont;
+ const nameWidth=Math.ceil(ctx.measureText(name).width/2+18);
  ctx.font=planCapacityFont;
- const capacityWidth=capacity?Math.ceil(ctx.measureText(capacity).width/2+10):0;
- return {numberWidth,capacityWidth,width:numberWidth+(capacityWidth?4+capacityWidth:0)};
+ const capacityWidth=capacity?Math.ceil(ctx.measureText(capacity).width/2+18):0;
+ return {nameWidth,capacityWidth,width:nameWidth+(capacityWidth?6+capacityWidth:0)};
 }
-function SiteTag({number,carport,capacity,position,unit,selected,badgeOnLeft,overPanels=false}:{
- number:string;carport:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;overPanels?:boolean;
+const planNumberFont=(carport:boolean)=>carport?'italic 700 24px Georgia, serif':'600 22px "Inter Variable","Segoe UI",sans-serif';
+function SiteTag({name,number,carport=false,capacity,position,unit,selected,badgeOnLeft,overPanels=false}:{
+ name?:string;number?:string;carport?:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;overPanels?:boolean;
 }){
  const {texture,width}=useMemo(()=>{
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')!;
-  const {numberWidth,capacityWidth,width}=tagMetrics(ctx,capacity);
+  if(number){
+   /* Canopy-zone badge: circled index with optional capacity, optionally knocked out over modules. */
+   const numberWidth=PLAN_TAG_HEIGHT;
+   ctx.font=planCapacityFont;
+   const capacityWidth=capacity?Math.ceil(ctx.measureText(capacity).width/2+18):0;
+   const width=numberWidth+(capacityWidth?6+capacityWidth:0);
+   canvas.width=width*2;canvas.height=PLAN_TAG_HEIGHT*2;
+   const numberCenter=numberWidth+(badgeOnLeft&&capacity?(capacityWidth+6)*2:0);
+   ctx.strokeStyle=selected?'#7d8791':'#8c959eaa';ctx.lineWidth=1.6;
+   ctx.beginPath();ctx.arc(numberCenter,canvas.height/2,PLAN_TAG_HEIGHT-1.5,0,Math.PI*2);
+   if(overPanels){ctx.fillStyle='#f8fafbe8';ctx.fill();}
+   ctx.stroke();
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=planNumberFont(carport);
+   ctx.fillStyle=selected?'#33383d':'#5c6670';ctx.fillText(number,numberCenter,canvas.height/2+1,numberWidth*2-10);
+   if(capacity){
+    const start=badgeOnLeft?0:(numberWidth+6)*2;
+    ctx.fillStyle='#e9edf0bb';
+    ctx.beginPath();ctx.roundRect(start,6,capacityWidth*2,canvas.height-12,7);ctx.fill();
+    ctx.font=planCapacityFont;ctx.fillStyle='#5a616a';ctx.textAlign='center';ctx.fillText(capacity,start+capacityWidth,canvas.height/2+1);
+   }
+   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+   return {texture,width};
+  }
+  const {nameWidth,capacityWidth,width}=tagMetrics(ctx,name??'',capacity);
   canvas.width=width*2;canvas.height=PLAN_TAG_HEIGHT*2;
-  const numberCenter=numberWidth+(badgeOnLeft&&capacity?(capacityWidth+4)*2:0);
-  ctx.strokeStyle=selected?'#7d8791':'#8c959eaa';ctx.lineWidth=1.6;
-  ctx.beginPath();ctx.arc(numberCenter,canvas.height/2,PLAN_TAG_HEIGHT-1.5,0,Math.PI*2);
-  if(overPanels){ctx.fillStyle='#f8fafbe8';ctx.fill();}
-  ctx.stroke();
-  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=planNumberFont(carport);
-  ctx.fillStyle=selected?'#33383d':'#5c6670';ctx.fillText(number,numberCenter,canvas.height/2+1,numberWidth*2-10);
+  ctx.textBaseline='middle';
+  const nameStart=badgeOnLeft&&capacity?(capacityWidth+6)*2:0;
+  ctx.fillStyle=selected?'#fce7e7':'#fdeeee';
+  ctx.beginPath();ctx.roundRect(nameStart,5,nameWidth*2,canvas.height-10,10);ctx.fill();
+  ctx.textAlign='center';ctx.font=planNameFont;
+  ctx.fillStyle=selected?'#b91c1c':'#e11d48';
+  ctx.fillText(name??'',nameStart+nameWidth,canvas.height/2+1);
   if(capacity){
-   const start=badgeOnLeft?0:(numberWidth+4)*2;
-   ctx.fillStyle='#e9edf0bb';
-   ctx.beginPath();ctx.roundRect(start,6,capacityWidth*2,canvas.height-12,7);ctx.fill();
-   ctx.font=planCapacityFont;ctx.fillStyle='#5a616a';ctx.fillText(capacity,start+capacityWidth,canvas.height/2+1);
+   const start=badgeOnLeft?0:(nameWidth+6)*2;
+   ctx.fillStyle=selected?'#fce7e7':'#fdeeee';
+   ctx.beginPath();ctx.roundRect(start,5,capacityWidth*2,canvas.height-10,10);ctx.fill();
+   ctx.font=planCapacityFont;ctx.fillStyle=selected?'#b91c1c':'#e11d48';ctx.textAlign='center';
+   ctx.fillText(capacity,start+capacityWidth,canvas.height/2+1);
   }
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   return {texture,width};
- },[number,carport,capacity,selected,badgeOnLeft,overPanels]);
+ },[name,number,carport,capacity,selected,badgeOnLeft,overPanels]);
  useEffect(()=>()=>texture.dispose(),[texture]);
  return <sprite position={position} scale={[unit*width,unit*PLAN_TAG_HEIGHT,1]} renderOrder={11000}><spriteMaterial map={texture} toneMapped={false} transparent depthTest={false} depthWrite={false}/></sprite>;
 }
@@ -113,13 +140,13 @@ function PlanSiteLabels({sites,referenceSites,selectedId,pickedIds,view,fitView,
  const tags=useMemo(()=>{
   const ctx=document.createElement('canvas').getContext('2d')!;
   return visibleSites.map((site,index)=>{
-   const number=String(site.planNumber??index+1).padStart(2,'0');
    const carport=!!site.carport,capacity=site.capacity&&site.capacity>0?site.capacity.toFixed(1)+' kWp':'';
+   const name=site.name||String(site.planNumber??index+1).padStart(2,'0');
    const selected=selectedId===site.id||!!pickedIds?.includes(site.id);
-   const {numberWidth,width}=tagMetrics(ctx,capacity);
-   const sizes:LabelSize[]=[{width:numberWidth,height:PLAN_TAG_HEIGHT,minRoofSize:4,withCapacity:false}];
+   const {nameWidth,width}=tagMetrics(ctx,name,capacity);
+   const sizes:LabelSize[]=[{width:nameWidth,height:PLAN_TAG_HEIGHT,minRoofSize:4,withCapacity:false}];
    if(capacity)sizes.unshift({width,height:PLAN_TAG_HEIGHT,minRoofSize:64,withCapacity:true});
-   return {id:site.id,number,carport,capacity,selected,sizes,outline:corners(site)};
+   return {id:site.id,name,carport,capacity,selected,sizes,outline:corners(site)};
   });
  },[visibleSites,selectedId,pickedIds]);
  const {x:fitX,z:fitZ,span:fitSpan}=fitView;
@@ -150,7 +177,7 @@ function PlanSiteLabels({sites,referenceSites,selectedId,pickedIds,view,fitView,
   };
   return <group key={tag.id}>
    <Lines points={label.leader.flatMap(world)} color="#737e86" opacity={tag.selected?.52:.35} depthTest={false} order={10980}/>
-   <SiteTag number={tag.number} carport={tag.carport} capacity={label.size.withCapacity?tag.capacity:''} selected={tag.selected} position={world(label.center)} unit={unit} badgeOnLeft={label.side==='left'}/>
+   <SiteTag name={tag.name} capacity={label.size.withCapacity?tag.capacity:''} selected={tag.selected} position={world(label.center)} unit={unit} badgeOnLeft={label.side==='left'}/>
   </group>;
  });
 }
@@ -432,6 +459,10 @@ function Scene(input: ViewProps) {
     input.onCaptureReady?.(options=>{
       if(latest.current.mode==='3d'&&!sceneReady(scene))throw new Error(tx('三维材质正在加载，请稍后再导出'));
       if(!options){
+        const base=latest.current.baseImage;
+        if(latest.current.mode==='3d'&&base?.metersPerPixel&&!base.blank&&!scene.getObjectByName('ground-base-raster')?.visible){
+          throw new Error(tx('底图正在加载，请稍后再试'));
+        }
         gl.render(scene,get().camera);
         return gl.domElement.toDataURL('image/png');
       }
@@ -856,14 +887,16 @@ function Scene(input: ViewProps) {
           <ambientLight intensity={1.4} />
           <directionalLight position={[-10, 25, -15]} intensity={2} />
           {props.mode==='top'&&!stress&&props.showGrid!==false&&<PlanGrid center={{x:props.focus?.x??0,z:props.focus?.z??0}}/>}
-          {!drawing&&sites.filter(r=>!clean||!r.carport).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>
+          {!drawing&&sites.filter(r=>!r.carport||props.mode==='top'&&!clean).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>
             {opaquePlan?<>
               {!showPlanBase&&<mesh position={[0.35,-0.25,0.55]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color="#d6dbe2" depthWrite={false} toneMapped={false}/></mesh>}
               <mesh position={[0,.035,0]}><FootprintGeometry roof={r}/><meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:canvasStyle.planRoof} toneMapped={false}/></mesh>
-            </>:<mesh position={[0,.035,0]}>
-              <FootprintGeometry roof={r}/>
-              <meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:canvasStyle.planRoof} transparent opacity={r.shadingOnly?.32:.24} depthWrite={false} toneMapped={false}/>
-            </mesh>}
+            </>:r.pitch&&props.mode!=="top"?<PitchedMesh site={r} maquette/>:<>
+              {/* Plan view keeps the roof as an outline so the calibrated raster stays visible underneath. */}
+              {props.mode==='top'&&!showPlanBase&&<mesh position={[0.35,-0.25,0.55]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color="#d6dbe2" transparent opacity={0} depthWrite={false} toneMapped={false}/></mesh>}
+              <mesh position={[0,props.mode==='top'?-.15:(r.flatHeight??3.5)/2-3.5,0]}><FootprintGeometry roof={r} height={props.mode==='top'?.3:(r.flatHeight??3.5)}/><meshBasicMaterial color={props.mode==='top'?(r.shadingOnly?canvasStyle.planShadingRoof:canvasStyle.planRoof):(r.shadingOnly?canvasStyle.maquetteShadingRoof:'#e8ecf1')} transparent={props.mode==='top'} opacity={props.mode==='top'?0:1} toneMapped={false}/></mesh>
+              {props.mode==='top'&&<lineLoop renderOrder={30}><bufferGeometry><bufferAttribute attach="attributes-position" args={[new Float32Array(footprintLines(r,.06)),3]}/></bufferGeometry><lineBasicMaterial color="#64748b" toneMapped={false}/></lineLoop>}
+            </>}
           </group>)}
         </>
       )}

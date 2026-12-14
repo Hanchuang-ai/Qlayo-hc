@@ -106,7 +106,8 @@ export type ArrayGrid = { basis: "roof"|"element"; columns: number; rows: number
 export type ObstacleArrayGroup = { grid?: ArrayGrid; id: string; name: string; count: number; axis: 'width'|'depth'; gap: number; index: number };
 export const DEFAULT_ANNEX_PARAPET_HEIGHT = .3;
 export type AnnexTop = {enabled:boolean;tilt:number;edge:number;parapetHeight?:number};
-export type Obstacle = Rect & { topLayout?:AnnexTop; kind?:"obstacle"|"keepout"; baseHeight?:number; arrayGroup?:ObstacleArrayGroup; id: string; name: string; height: number };
+/** `locked` protects an element from box selection, dragging and batch deletion. */
+export type Obstacle = Rect & { topLayout?:AnnexTop; kind?:"obstacle"|"keepout"; baseHeight?:number; arrayGroup?:ObstacleArrayGroup; locked?:boolean; id: string; name: string; height: number };
 export const roof = { width: 30, depth: 20 };
 export const obstacles: Obstacle[] = [
   {

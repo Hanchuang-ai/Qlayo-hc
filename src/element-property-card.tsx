@@ -4,7 +4,7 @@ import {Icon} from './workbench-ui';
 import {tx} from './i18n';
 
 /** A single non-modal property card, anchored beside the owning list row. */
-export function ElementPropertyCard({anchor,title,onClose,onConfirm,onDelete,disabled,children}:{disabled:boolean;onConfirm:()=>void;onDelete:()=>void;anchor:HTMLElement|null;title:string;onClose:()=>void;children:ReactNode}){
+export function ElementPropertyCard({anchor,title,onClose,onConfirm,onDelete,disabled,deleteDisabled,children}:{disabled:boolean;deleteDisabled?:boolean;onConfirm:()=>void;onDelete:()=>void;anchor:HTMLElement|null;title:string;onClose:()=>void;children:ReactNode}){
  const card=useRef<HTMLElement>(null);
  const close=useRef(onClose);close.current=onClose;
  const [position,setPosition]=useState({left:0,top:0});
@@ -30,7 +30,7 @@ export function ElementPropertyCard({anchor,title,onClose,onConfirm,onDelete,dis
  },[anchor]);
  return createPortal(<section ref={card} className="element-property-card" role="dialog" aria-label={title} style={position}>
   <header><h2 title={title}>{title}</h2>
-   <button type="button" className="icon-button element-delete" title={tx('删除')} aria-label={tx('删除')} onClick={onDelete}><Icon name="trash"/></button>
+   <button type="button" className="icon-button element-delete" title={tx('删除')} aria-label={tx('删除')} disabled={deleteDisabled} onClick={onDelete}><Icon name="trash"/></button>
    <button type="button" className="icon-button" disabled={disabled} title={tx('完成')} aria-label={tx('完成')} onClick={onConfirm}><Icon name="check"/></button><button type="button" className="icon-button" title={tx('取消')} aria-label={tx('取消')} onClick={()=>{onClose();(anchor?.tabIndex!==undefined&&anchor.tabIndex>=0?anchor:anchor?.querySelector<HTMLButtonElement>('button'))?.focus({preventScroll:true});}}><Icon name="close"/></button></header>
   {children}
  </section>,document.body);

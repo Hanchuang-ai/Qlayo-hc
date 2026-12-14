@@ -6,6 +6,8 @@ import {AngleInput} from './angle-input';
 import type {AlignEdge} from './area-tools';
 import type {LayoutImageOptions,LayoutImageOrientation,LayoutImageScope,Mode} from './domain';
 import type {MeasureTool} from './measure';
+import type {RoofDesign} from './roof-project';
+import {projectStatistics} from './project-statistics';
 import './viewport-tools.css';
 import {tx} from './i18n';
 const isMac=typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/i.test(navigator.platform||navigator.userAgent);
@@ -24,6 +26,8 @@ type Props={
  onDownload:(options:LayoutImageOptions)=>void;downloadDisabled:boolean;
  downloadSiteId?:string;downloadHasBase:boolean;downloadBaseVisible:boolean;downloadGridVisible:boolean;
  onToggleDisplay?:()=>void;onToggleSun:()=>void;
+ /** Clean preview: hides the grid, site labels and other markup. */
+ preview?:boolean;onTogglePreview?:()=>void;
  /** 2D measuring: the tool in use, how many measurements are shown, and their buttons. */
  measureTool:MeasureTool|null;measureCount:number;onMeasure:(tool:MeasureTool)=>void;onClearMeasures:()=>void;
  /** 2D: line up the picked areas (grey until two or more are picked). */
@@ -63,6 +67,8 @@ export function ViewportTools(p:Props){
   {!p.viewOnly&&<>{p.mode==='3d'&&<><button className={`icon-button ${p.sunOpen?'active':''}`} data-display-trigger data-tooltip={tx('日照与阴影')} aria-label={tx('日照与阴影')} aria-expanded={p.sunOpen} disabled={p.drawing} onClick={p.onToggleSun}><Icon name="sun"/></button>
   <span className="tool-divider" aria-hidden="true"/></>}
   {[...p.tools].sort((a,b)=>Number(!!b.leading)-Number(!!a.leading)).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}</>}
+  <span className="tool-divider" aria-hidden="true"/>
+  {p.onTogglePreview&&<button className={`icon-button ${p.preview?'active':''}`} data-tooltip={p.preview?tx('退出预览'):tx('预览')} aria-label={p.preview?tx('退出预览'):tx('预览')} aria-pressed={p.preview} disabled={p.running} onClick={p.onTogglePreview}><Icon name="play"/></button>}
   <LayoutImageMenu mode={p.mode} viewRotation={p.viewRotation??0} disabled={!!p.drawing||p.running||p.downloadDisabled} siteId={p.downloadSiteId} hasBase={p.downloadHasBase} baseVisible={p.downloadBaseVisible} gridVisible={p.downloadGridVisible} onDownload={p.onDownload}/>
  </div>;
 }
@@ -214,6 +220,21 @@ export function CanvasOverview({total,regionCount}:{total:{count:number;capacity
    <span className="kpi-item"><strong>{total.capacity.toFixed(1)}</strong><span>kWp</span></span>
    <span className="kpi-sep" aria-hidden="true"/>
    <span className="kpi-item"><strong>{total.count}</strong><span>{tx('块')}</span></span>
+ </div>;
+}
+
+/** Bottom-right per-roof statistics table (roof / module count / capacity / roof area + total). */
+export function CanvasCapacityTable({roofs}:{roofs:RoofDesign[]}){
+ const rows=projectStatistics(roofs.filter(r=>!r.shadingOnly)).regions.map(r=>({
+  name:r.name,count:r.count,capacity:r.capacity,area:r.isCarport?r.carportArea:r.slopeArea,
+ }));
+ const sum=(k:'count'|'capacity'|'area')=>rows.reduce((s,r)=>s+r[k],0);
+ return <div className="canvas-capacity-table" role="table" aria-label={tx('装机量统计')}>
+  <table>
+   <thead><tr><th scope="col">{tx('屋顶')}</th><th scope="col">{tx('数量')}</th><th scope="col">{tx('容量 kWp')}</th><th scope="col">{tx('面积 ㎡')}</th></tr></thead>
+   <tbody>{rows.map(r=><tr key={r.name}><td>{r.name}</td><td>{r.count}</td><td>{r.capacity.toFixed(2)}</td><td>{r.area.toFixed(0)}</td></tr>)}</tbody>
+   <tfoot><tr><td>{tx('合计')}</td><td>{sum('count')}</td><td>{sum('capacity').toFixed(2)}</td><td>{sum('area').toFixed(0)}</td></tr></tfoot>
+  </table>
  </div>;
 }
 

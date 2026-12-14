@@ -91,7 +91,7 @@ export function PitchedMesh({site:r,northAngle=0,roofFinish='varied',maquette=fa
 
  return <group>
   <mesh geometry={roofGeo} castShadow receiveShadow userData={pickData}>
-   {maquette?<meshBasicMaterial color={r.shadingOnly?canvasStyle.maquetteShadingRoof:canvasStyle.roof} toneMapped={false} side={DoubleSide}/>:<meshPhysicalMaterial map={texture} color={r.shadingOnly?'#9aa3ad':'#ffffff'} roughness={.39} metalness={.12} clearcoat={.22} clearcoatRoughness={.27} side={DoubleSide}/>}
+   {maquette?<meshBasicMaterial color={r.shadingOnly?canvasStyle.maquetteShadingRoof:canvasStyle.roof} toneMapped={false} transparent opacity={0.8} side={DoubleSide}/>:<meshPhysicalMaterial map={texture} color={r.shadingOnly?'#9aa3ad':'#ffffff'} roughness={.39} metalness={.12} clearcoat={.22} clearcoatRoughness={.27} side={DoubleSide}/>}
   </mesh>
   {maquette&&showShadows&&<mesh geometry={roofGeo} receiveShadow renderOrder={12}>
    <shadowMaterial color="#777d79" opacity={0.20} depthWrite={false} side={DoubleSide} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1}/>

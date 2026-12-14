@@ -8,8 +8,8 @@ import {tx} from './i18n';
 
 export type ElementEditRequest={objectId:string;serial:number;mode?:'properties'|'array'};
 export type ElementCreation={draft:Obstacle;onChange:(draft:Obstacle)=>void;editing?:boolean};
-export type ElementPatch={name?:string;height?:number;width?:number;depth?:number;topLayout?:AnnexTop};
-export type ElementArraySpec={grid?:ArrayGrid;count:number;axis:'width'|'depth';gap:number;groupId?:string;properties?:Pick<ElementPatch,'name'|'height'|'topLayout'>};
+export type ElementPatch={name?:string;height?:number;width?:number;depth?:number;locked?:boolean;topLayout?:AnnexTop};
+export type ElementArraySpec={grid?:ArrayGrid;count:number;axis:'width'|'depth';gap:number;groupId?:string;properties?:Pick<ElementPatch,'name'|'height'|'locked'|'topLayout'>};
 export type ElementArrayPreview={roofId:string;targetId:string;spec:ElementArraySpec};
 
 type ListEntry=
@@ -21,11 +21,13 @@ const elementKind=(o:Obstacle):'building'|'obstacle'|'keepout'=>
 
 const elementIcon=(kind:'building'|'obstacle'|'keepout')=>
  kind==='building'?'annex':kind==='keepout'?'keepout-obj':'obstacle-obj';
+const lockMark=(locked:boolean|undefined)=>locked?<Icon name="lock" style={{width:12,height:12,marginRight:4,verticalAlign:'middle'}}/>:null;
 
 type DraftValues={
  name:string;
  height:number;
  heightEdited:boolean;
+ locked:boolean;
  topEnabled:boolean;
  topTilt:number;
  topEdge:number;
@@ -39,6 +41,7 @@ function makeDraft(targets:Obstacle[]):DraftValues{
   name:first.name,
   height:first.height,
   heightEdited:false,
+  locked:!!first.locked,
   topEnabled:first.topLayout?.enabled??false,
   topTilt:first.topLayout?.tilt??10,
   topEdge:first.topLayout?.edge??.5,
@@ -50,6 +53,7 @@ function makeDraft(targets:Obstacle[]):DraftValues{
 type EditorFormProps={
  anchor:HTMLElement|null;
  roofId:string;
+ disabled:boolean;
  targets:Obstacle[];
  groupInfo?:{groupId:string;name:string;members:Obstacle[]};
  isWholeGroup:boolean;
@@ -63,7 +67,7 @@ type EditorFormProps={
 };
 
 /** Draft fields for the row-anchored property card; changes apply only on confirmation. */
-function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingleMember,arrayInitial,initialArrayOpen,onUngroup,onCancel,onDelete,onPreview,onCommit}:EditorFormProps){
+function ElementEditorForm({anchor,roofId,disabled,targets,groupInfo,isWholeGroup,isSingleMember,arrayInitial,initialArrayOpen,onUngroup,onCancel,onDelete,onPreview,onCommit}:EditorFormProps){
  const [draft,setDraft]=useState<DraftValues>(()=>makeDraft(targets));
  const [arrayExpanded,setArrayExpanded]=useState(initialArrayOpen);
  const [array,setArray]=useState(arrayInitial);
@@ -86,6 +90,7 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
   const name=draft.name.trim();
   if(single&&!draft.applyWholeGroup&&name&&name!==single.name)result.name=name;
   if(hasHeight&&(draft.heightEdited||draft.applyWholeGroup))result.height=draft.height;
+  if(targets.some(t=>!!t.locked!==draft.locked))result.locked=draft.locked;
   if(single?.topLayout){
    const {topEnabled,topTilt,topEdge,parapetHeight}=draft;
    const previous=single.topLayout;
@@ -114,6 +119,10 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
   ):null}
   {elevated.length>0&&<NumberProperty textLabel={tx('高度')} label={tx('要素高度 m')} icon="height" unit="m" min={0.2} max={30} step={0.1} value={draft.height} onChange={height=>setDraft({...draft,height,heightEdited:true})}/>}
   {single?.topLayout&&<NumberProperty textLabel={tx('女儿墙高度')} label={tx('女儿墙高度 m')} icon="wall" unit="m" min={0} max={5} step={.05} value={draft.parapetHeight} onChange={parapetHeight=>setDraft({...draft,parapetHeight})}/>}
+  {single&&<label className="building-top-toggle element-lock-toggle">
+   <span>{tx('锁定（禁止框选、拖动与删除）')}</span>
+   <input type="checkbox" checked={draft.locked} onChange={e=>setDraft({...draft,locked:e.target.checked})}/>
+  </label>}
   {single?.topLayout&&<div className="element-top-fields">
    <label className="building-top-toggle">
     <span>{tx('顶部布置组件')}</span>
@@ -149,7 +158,7 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
   </details>}
  </div>;
 
- return <ElementPropertyCard anchor={anchor} title={title} onDelete={onDelete} disabled={!valid||arrayChanged&&!arrayValid} onConfirm={()=>onCommit(draft,patch,arraySpec)} onClose={onCancel}>
+ return <ElementPropertyCard anchor={anchor} title={title} onDelete={onDelete} deleteDisabled={disabled||targets.every(t=>t.locked)} disabled={!valid||arrayChanged&&!arrayValid} onConfirm={()=>onCommit(draft,patch,arraySpec)} onClose={onCancel}>
   <div className="element-property-body">{body}</div>
  </ElementPropertyCard>;
 }
@@ -223,6 +232,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
 
  const flatIds=useMemo(()=>entries.flatMap(e=>e.kind==='group'?e.members.map(m=>m.id):[e.item.id]),[entries]);
  const selectedItems=items.filter(o=>selection.includes(o.id));
+ const deletableSelection=selectedItems.filter(o=>!o.locked);
  const single=selectedItems.length===1?selectedItems[0]:undefined;
 
  // Determine if selection is a complete array group or a single member of one.
@@ -285,9 +295,11 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
   <div className="element-heading" data-drawing-anchor="elements">
    <h2>{title}{items.length>0&&<span> · {items.length}</span>}</h2>
    <div className="quick-add" aria-label={title}>
+    {selection.length>0&&<button key="clear" type="button" className="create-tool selection-clear" title={tx('取消选择')} aria-label={tx('取消选择')} disabled={disabled} onClick={()=>{onSelectionChange([]);setEditorOpen(false);}}><Icon name="close"/></button>}
+    <button key="delete" type="button" className="create-tool selection-delete" title={deletableSelection.length?tx('删除所选 {0} 个要素',deletableSelection.length):tx('删除所选：先框选或点选要素')} aria-label={tx('删除所选')} disabled={disabled||!deletableSelection.length} onClick={()=>{setEditorOpen(false);onDelete(selection);}}><Icon name="trash"/></button>
     {addKinds.filter(kind=>!canopy||kind!=='building').map(k=>{
      const [icon,label]=addMeta[k];
-     return <button key={k} type="button" className="create-tool" title={label} aria-label={label} disabled={disabled||items.length>=100} onClick={()=>onAdd(k)}>
+     return <button key={k} type="button" className="create-tool" title={label} aria-label={label} disabled={disabled} onClick={()=>onAdd(k)}>
       <Icon name={icon}/>
      </button>;
     })}
@@ -305,9 +317,9 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
      const o=entry.item,k=elementKind(o),idx=flatIds.indexOf(o.id),isSel=selection.includes(o.id);
      return <div key={o.id} data-object-id={o.id} role="option" aria-selected={isSel} tabIndex={0} className={'element-row'+(isSel?' selected':'')}
       onClick={e=>pickIds([o.id],idx,e)}
-      onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();pickIds([o.id],idx,e);}if((e.ctrlKey||e.metaKey)&&e.key==='a'){e.preventDefault();onSelectionChange(items.map(v=>v.id));}}}>
+      onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();pickIds([o.id],idx,e);}if((e.ctrlKey||e.metaKey)&&e.key==='a'){e.preventDefault();onSelectionChange(items.filter(v=>!v.locked).map(v=>v.id));}}}>
       <Icon name={elementIcon(k)}/>
-      <span title={o.name}>{o.name}</span>
+      <span title={o.name+(o.locked?' · '+tx('已锁定'):'')}>{lockMark(o.locked)}{o.name}</span>
       <span className="element-value">{k==='keepout'?'':o.height.toFixed(1)}</span>
       <small>{k==='keepout'?'':'m'}</small>
       {expandButton([o.id])}
@@ -327,7 +339,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
        <Icon name={isOpen?'chevron':'chevron-right'}/>
       </button>
       <Icon name={elementIcon(ek)}/>
-      <span title={name}>{name}</span>
+      <span title={name+(members.every(m=>m.locked)?' · '+tx('已锁定'):'')}>{lockMark(members.every(m=>m.locked))}{name}</span>
       <span className="element-value">{members.length}</span>
       <small>{tx('个')}</small>
       {expandButton(memberIds)}
@@ -339,7 +351,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
         onClick={e=>pickIds([m.id],midx,e)}
         onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();pickIds([m.id],midx,e);}}}>
         <Icon name={elementIcon(mk)}/>
-        <span title={m.name}>{m.name}</span>
+        <span title={m.name+(m.locked?' · '+tx('已锁定'):'')}>{lockMark(m.locked)}{m.name}</span>
         <span className="element-value">{mk==='keepout'?'':m.height.toFixed(1)}</span>
         <small>{mk==='keepout'?'':'m'}</small>
         {expandButton([m.id])}
@@ -354,6 +366,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
    <ElementEditorForm
     key={selectedItems.map(item=>item.id).join(',')+'-'+initialArrayOpen}
     roofId={roofId}
+    disabled={disabled}
     targets={selectedItems}
     groupInfo={activeGroup}
     isWholeGroup={isWholeGroup}

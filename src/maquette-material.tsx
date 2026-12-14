@@ -4,10 +4,10 @@ export const MaquetteSunContext=createContext({x:-.5,y:.8,z:-.4});
 /** Stable, neutral face shading used only by the design canvas, not delivery rendering.
  * Works for boxes, pitched walls and extruded footprints without changing geometry groups.
  */
-export function MaquetteWallMaterial({doubleSide=false,shading=false}:{doubleSide?:boolean;shading?:boolean}) {
+export function MaquetteWallMaterial({doubleSide=false,shading=false,opacity=1}:{doubleSide?:boolean;shading?:boolean;opacity?:number}) {
  const sun=useContext(MaquetteSunContext);
  const material=useMemo(()=>{
-  const m=new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,side:doubleSide?THREE.DoubleSide:THREE.FrontSide});
+  const m=new THREE.MeshBasicMaterial({color:'#ffffff',toneMapped:false,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,side:doubleSide?THREE.DoubleSide:THREE.FrontSide,transparent:opacity<1,opacity});
   m.onBeforeCompile=shader=>{
    shader.uniforms.studySun={value:new THREE.Vector3(sun.x,sun.y,sun.z).normalize()};
    shader.uniforms.studyLight={value:new THREE.Color(shading?'#aeb6c0':'#dededb')};

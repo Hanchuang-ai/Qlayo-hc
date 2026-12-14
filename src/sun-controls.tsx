@@ -1,11 +1,15 @@
 import './location-presets.css';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {daylightMinutes,nearestDaylight,timeLabel,sunPosition,validSunSettings,type SunSettings} from './sun-position';
-import {cityPresets,locationResolved,locationMismatch,winterShadowFactor} from './location-presets';
+import {locationResolved,locationMismatch} from './location-presets';
+import provinceData from './district-data.json';
 import {Icon} from './workbench-ui';
 import {IconPlayerPauseFilled,IconPlayerPlayFilled} from '@tabler/icons-react';
 import {tx} from './i18n';
 type Props={value:SunSettings;onChange:(s:SunSettings)=>void};
+type DistrictRow={name:string;adcode:string;latitude:number|null;longitude:number|null};
+type CityRow={city:string;adcode:string;latitude:number|null;longitude:number|null;districts:DistrictRow[]};
+type ProvinceRow={province:string;adcode:string;latitude:number|null;longitude:number|null;cities:CityRow[]};
 export function SunLocation({value,onChange,address='',onDraftChange}:Props&{address?:string;onDraftChange?:(editing:boolean)=>void}){
  const [editing,setEditingState]=useState(false),[lon,setLon]=useState(''),[lat,setLat]=useState('');
  const cityReference=useRef<HTMLDetailsElement>(null);
@@ -16,12 +20,21 @@ export function SunLocation({value,onChange,address='',onDraftChange}:Props&{add
  const ready=lon.trim()!==''&&lat.trim()!==''&&Number.isFinite(Number(lon))&&Number.isFinite(Number(lat))&&Math.abs(Number(lon))<=180&&Math.abs(Number(lat))<=90;
  const status=resolved?tx('经度 {0}° · 纬度 {1}°',value.longitude.toFixed(4),value.latitude.toFixed(4)):
   address.trim()?tx('未识别城市，请填写经纬度。'):tx('请输入城市或填写经纬度。');
- const applyCity=(city:(typeof cityPresets)[number])=>{
+ // 三级级联：省 → 市 → 区县
+ const [prov,setProv]=useState(''),[cityName,setCityName]=useState(''),[distName,setDistName]=useState('');
+ const provinceRows=useMemo(()=>(provinceData as ProvinceRow[]),[]);
+ const provRow=provinceRows.find(p=>p.province===prov);
+ const cityRow=provRow?.cities.find(c=>c.city===cityName);
+ const distRow=cityRow?.districts.find(d=>d.name===distName);
+ const pickCity=()=>{
+  const row=distRow??cityRow??provRow;
+  if(!row||row.latitude==null||row.longitude==null)return;
   const details=cityReference.current;
   if(details){details.open=false;details.querySelector('summary')?.focus({preventScroll:true});}
   setEditing(false);
-  onChange({...value,longitude:city.longitude,latitude:city.latitude,utcOffset:8,locationMode:'preset',coordinateSource:'preset',locationName:city.name});
+  onChange({...value,longitude:row.longitude,latitude:row.latitude,utcOffset:8,locationMode:'preset',coordinateSource:'preset',locationName:distName||cityName||prov});
  };
+ const pickable=(distRow??cityRow??provRow)&&(distRow??cityRow??provRow)!.latitude!=null;
  return <div className="location-choice">
   <div className="start-location-summary">
    <p role="status">{status}</p>
@@ -39,7 +52,15 @@ export function SunLocation({value,onChange,address='',onDraftChange}:Props&{add
    </div>
    {!ready&&lon.trim()!==''&&lat.trim()!==''&&<p className="location-warning" role="alert">{Math.abs(Number(lat))>90&&Math.abs(Number(lon))<=90?tx('纬度超过 ±90°，可能将经度、纬度填反了。'):tx('请完整填写经纬度；经度须在 ±180°、纬度须在 ±90° 以内。')}</p>}
   </div>}
-  <details ref={cityReference} className="settings-secondary"><summary>{tx('城市坐标参考')}</summary><div className="city-reference"><table><thead><tr><th>{tx('城市')}</th><th>{tx('经度 / 纬度')}</th><th>{tx('投影 m')}</th><th>{tx('采用')}</th></tr></thead><tbody>{cityPresets.map(c=><tr key={c.name}><td>{c.name}</td><td>{c.longitude.toFixed(2)} / {c.latitude.toFixed(2)}</td><td title={tx('1 米高差、正南朝向，冬至真太阳时 9–15 时的南北阴影投影；不是完整影长。')}>{winterShadowFactor(c.latitude).toFixed(2)}</td><td><button type="button" aria-label={tx('采用{0}坐标',c.name)} onClick={()=>applyCity(c)}>{tx('采用')}</button></td></tr>)}</tbody></table></div><p className="settings-note">{tx('坐标来源：GeoNames，城市参考点，CC BY 4.0。')}</p></details>
+  <details ref={cityReference} className="settings-secondary"><summary>{tx('城市坐标参考')}</summary>
+   <div className="city-reference city-cascade">
+    <select aria-label={tx('省份')} value={prov} onChange={e=>{setProv(e.target.value);setCityName('');setDistName('');}}><option value="">{tx('选择省/自治区/直辖市')}</option>{provinceRows.map(p=><option key={p.adcode} value={p.province}>{p.province}</option>)}</select>
+    <select aria-label={tx('城市')} value={cityName} disabled={!provRow} onChange={e=>{setCityName(e.target.value);setDistName('');}}><option value="">{tx('选择城市')}</option>{provRow?.cities.map(c=><option key={c.adcode} value={c.city}>{c.city}</option>)}</select>
+    <select aria-label={tx('区县')} value={distName} disabled={!cityRow||!cityRow.districts.length} onChange={e=>setDistName(e.target.value)}><option value="">{tx('选择区县（可选）')}</option>{cityRow?.districts.map(d=><option key={d.adcode} value={d.name}>{d.name}</option>)}</select>
+    <button type="button" disabled={!pickable} onClick={pickCity}>{tx('采用')}</button>
+    {(()=>{const sel=distRow??cityRow??provRow;if(!sel)return null;return sel.latitude==null?<p className="cascade-coord">{tx('该地区暂无坐标，请手动填写经纬度。')}</p>:<p className="cascade-coord">{tx('经度 {0}° · 纬度 {1}°',sel.longitude!.toFixed(2),sel.latitude!.toFixed(2))}</p>;})()}
+   </div>
+   <p className="settings-note">{tx('坐标来源：民政部/国家统计局行政区划，城市参考点坐标。')}</p></details>
  </div>;
 }
 export function SunDateTime({value,onChange,previewTime,onPreview}:Props&{

@@ -75,6 +75,8 @@ const roofPaths:Record<string,string>={
  'keepout-obj':'M5.5 5h13v15H5.5z M5.5 11l6 -6 M5.5 17l12 -12 M8.5 20l10 -10 M14.5 20l4 -4',
  'keepout-add':'M4 5h13v7 M4 5v15h8 M4 11l6 -6 M4 17l12 -12 M7 20l6 -6 M18 14v7 M14.5 17.5h7',
  'count':'M9 4l-3 16 M17 4l-3 16 M4 9h16 M3 15h16',
+ 'lock':'M7 10V7a5 5 0 0 1 10 0v3 M5 10h14v11H5z M12 14v3',
+ 'lock-open':'M7 10V7a5 5 0 0 1 9.5 -2 M5 10h14v11H5z M12 14v3',
  'chevron-left':'M15 6l-6 6 6 6',
  'chevron-right':'M9 6l6 6-6 6',
  'play':'M7 5v14l11-7z',
