@@ -1,6 +1,7 @@
 import {newId} from './ids';
 import {invalidateRoofLayoutForElements} from './drawing-object';
 import {useDialog} from './use-dialog';
+import {manualRoofArray} from './manual-layout';
 import {shadowNotice,LocationMismatchNotice} from './shadow-notice';
 import {locationFromAddress,locationResolved,ignoresShadows} from './location-presets';
 import {applyGlobalLayoutSwitches,initialLayoutDefaults,legacyGlobalSwitches,type ProjectLayoutDefaults} from './project-layout-defaults';
@@ -28,6 +29,7 @@ import {ViewportTools,CanvasHistory,CanvasOverview} from './viewport-tools';
 import { GlobalSettingsDialog, type GlobalSettingsTab } from './system-settings';
 import type {ElementArrayPreview,ElementArraySpec,ElementPatch} from './element-list';
 import { MAX_FLAT_TABLE_ROWS, MAX_PROJECT_PANELS } from './project-limits';
+import { validRoofSize } from './roof-limits';
 import {carportPitch,flipCarportSlope} from './roof-direction';
 import {ImageOverlayPanel} from './image-overlay-panel';
 import {resizeOverlay} from './image-overlays';
@@ -46,7 +48,7 @@ import {LayoutReport} from './layout-report';
 import {layoutSignatureFor,roofLayoutEdges} from './layout-state';
 import {applyRegionForm,initialRegionForm,type RegionForm} from './region-form';
 import {DisplayPopover,SunPopover} from './display-popover';
-import {isSolarCanopy,type CarportOptions} from './carport';
+import {carportSpan,isSolarCanopy,type CarportOptions} from './carport';
 import {CanopyLayoutFields} from './canopy-properties';
 import {RoofCanopyPanel} from './roof-canopy-panel';
 import {canHostCanopies,newRoofCanopy,roofCanopyProblem,roofCanopyRect,type RoofCanopy} from './roof-canopy';
@@ -72,8 +74,9 @@ import "./panel.css";
 import "./region-panel.css";
 import "./brand.css";
 import "./theme/install";
+import {ManualLayoutConfirm,ManualLayoutEditor} from './manual-layout-editor';
 import {ModulePicker} from './module-library-panel';
-import {NewProjectDialog,CanvasObjectMenu} from './workspace-dialogs';
+import {RoofRotationOverlay,NewProjectDialog,CanvasObjectMenu} from './workspace-dialogs';
 import {defaultSharedModule,projectDefaultModule,sameModule,type ModuleCatalogItem} from './module-library';
 import {readModuleLibrary} from './saved-module-library';
 import { ImageEditor } from './image-editor';
@@ -90,7 +93,7 @@ import { AutoPanel } from "./auto-panel";
 import type { PerformanceReport } from "./render-options";
 import {coreEdition,tx,startsWithText,setLanguage} from './i18n';
 import {otherLanguage} from './language-switch';
-import {alignRect,alignRoof,cleanupBrokenArrayGroups,createOrUpdateObstacleArrayGroup,pasteObstacle,pasteObstaclesAt,pasteRoof,patternObstacle,patternRoof,ungroupObstacleArray,type AlignEdge,type PatternOptions} from './area-tools';
+import {alignRect,alignRoof,cleanupBrokenArrayGroups,createOrUpdateObstacleArrayGroup,pasteObstacle,pasteObstaclesAt,pasteRoofsAt,pasteRoof,patternObstacle,patternRoof,ungroupObstacleArray,type AlignEdge,type PatternOptions} from './area-tools';
 const Three = lazy(() => import("./three"));
 function prepareElementArray(roof:RoofDesign,targetId:string,spec:ElementArraySpec,idFor?:(index:number)=>string){
   const {properties,...arraySpec}=spec;
@@ -128,11 +131,17 @@ function useAnimatedAngle(target:number,resetEpoch:number){
 function App() {
   const engine = "three";
   const [historyEpoch,setHistoryEpoch]=useState(0);
-  const {roofs,setRoofs,active,setActiveId,roof,moduleSpec,layoutOptions,setLayoutOptions,wallHeight,obstacles,setObstacles,arrays,setArrays,layoutSignature,setLayoutSignature,layoutMessage,setLayoutMessage,setPrevious,
+  const {roofs,setRoofs,active,setActiveId,roof,moduleSpec,layoutOptions,setLayoutOptions,wallHeight,obstacles,setObstacles,arrays,setArrays,layoutSignature,layoutMessage,setLayoutMessage,
     projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,setExtra,clearForNewBase,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
   const animatedRotation=useAnimatedAngle(viewRotation,historyEpoch);
   const inspector=useRef<HTMLDivElement>(null);
+  const [viewportEl,setViewportEl]=useState<HTMLDivElement|null>(null);
 
+  const planFrame=useRef<{x:number;z:number;span:number;angle:number}|null>(null);
+  const [rotationId,setRotationId]=useState<string|null>(null);
+  const [manualRoofId,setManualRoofId]=useState<string>();
+  const [manualConfirm,setManualConfirm]=useState<{names:string[];run:()=>void}>();
+  const manualRoof=roofs.find(r=>r.id===manualRoofId);
   const [canvasMenu,setCanvasMenu]=useState<{id:string;x:number;y:number;point?:Point}|null>(null);
   const pastePointer=useRef<Point|null>(null);
   const [deletedRoof,setDeletedRoof]=useState<{roof:RoofDesign;index:number;placeholder?:RoofDesign}>();
@@ -255,7 +264,8 @@ function App() {
       }
     });
   // Undo covers the saved project except the 3D view settings (sun hour, colours and 2D working view rotation).
-  const workspaceKeys=entry==='workspace'&&!layoutReportOpen&&!addonOpen&&!layoutAreaOpen&&!imageOpen&&!calibration&&!importing&&!saving&&!newProjectOpen&&!stress;
+  useEffect(()=>{if(rotationId&&(mode!=='top'||active.id!==rotationId||imageOpen||panel!=='roof'||!activeSelected))setRotationId(null);},[rotationId,mode,active.id,imageOpen,panel,activeSelected]);
+  const workspaceKeys=!manualRoof&&!manualConfirm&&!rotationId&&entry==='workspace'&&!layoutReportOpen&&!addonOpen&&!layoutAreaOpen&&!imageOpen&&!calibration&&!importing&&!saving&&!newProjectOpen&&!stress;
   const historyValue=useMemo(()=>{const {solarHour:_,backgroundColor:__,groundColor:___,viewRotation:____,...value}=projectDocument;return value;},[projectDocument]);
   const history=useProjectHistory(historyValue,(a,b)=>{if(a===b)return true;
     // Pictures (every `url`: base drawing, overlays, add-on photos) are compared by identity, the rest by content.
@@ -265,7 +275,7 @@ function App() {
     const x=signature(a),y=signature(b);
     return x.urls.length===y.urls.length&&x.urls.every((u,i)=>u===y.urls[i])&&x.text===y.text;
   },v=>{loadDocument({...projectDocument,...v});setSelected(null);setSelectedObstacle(null);setDeletedRoof(undefined);setFileMessage('');},historyEpoch,workspaceKeys);
-  useEffect(()=>{if(!['已保存：{0}','已取消保存','全部屋面已布置','全部屋面已布置 · {0}','布置完成 · {0}'].some(text=>startsWithText(fileMessage,text)))return;const timer=setTimeout(()=>setFileMessage(''),5000);return()=>clearTimeout(timer);},[fileMessage]);
+  useEffect(()=>{if(!['已保存：{0}','已取消保存','全部屋面已布置','全部屋面已布置 · {0}','布置完成 · {0}','手动布置已完成 · {0}'].some(text=>startsWithText(fileMessage,text)))return;const timer=setTimeout(()=>setFileMessage(''),5000);return()=>clearTimeout(timer);},[fileMessage]);
   const layoutInputSnapshot=useMemo(()=>({roofs,globalEdge,globalRidgeEdge,sunSettings,hasSelection}),[roofs,globalEdge,globalRidgeEdge,sunSettings,hasSelection]);
   const {layoutBusy,startLayout}=useLayoutJob(layoutInputSnapshot,entry==='workspace',panel==='layout',setFileMessage);
   const running = layoutBusy||progress.startsWith("第")||progress.startsWith("Round");
@@ -279,7 +289,12 @@ function App() {
   const changeAddress=(address:string)=>{setProjectAddress(address);setSunSettings(s=>locationFromAddress(s,address));};
   // The next step lives on the Layout tab: open it and put focus on its main button.
   const checkLocation=()=>{if(!locationResolved(sunSettings)){setSettingsTab('project');setFileMessage(tx('必须填写可识别地点或完整经纬度，才能进行阴影校核和布置。'));return false;}if(!designRays.length){setSettingsTab('advanced');setFileMessage(tx('选定校核时段没有有效日照，请调整阴影校核设置'));return false;}return true;};
-  const runLayout = ()=>startLayout(async run=>{
+  const withManualConfirmation=(targets:RoofDesign[],run:()=>void)=>{
+    const names=targets.filter(r=>!r.shadingOnly&&r.manualLayout&&r.arrays.some(manualRoofArray)).map(r=>r.name);
+    if(names.length)setManualConfirm({names,run});
+    else run();
+  };
+  const performLayout = ()=>startLayout(async run=>{
     if(!checkLocation())return;
     try {
       if(active.shadingOnly)throw new Error(tx('障碍建筑仅作遮挡，不参与光伏布置'));
@@ -291,10 +306,10 @@ function App() {
       const installed=totals([{...active,arrays:result.arrays}]).capacity.toFixed(1);
       setFileMessage(result.capped?tx('已达项目组件上限（{0} 块），部分区域未排满',MAX_PROJECT_PANELS)
         :tx('布置完成 · {0} 块 · {1} kWp',result.count,installed));
-      setLayoutSignature(currentSignature);
+      setRoofs(rs=>rs.map(r=>r.id===active.id?{
+        ...r,layoutSignature:currentSignature,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,
+      }:r));
       setSelectedObstacle(null);
-      setPrevious(arrays);
-      setArrays(result.arrays);
       setSelected(null);
       setLayoutMessage(active.carport?.canopy
        ?tx('光伏棚已排布 {0} 块 / {1} kWp{2}',result.count,installed,result.capped?tx(' · 已达数量上限'):'')
@@ -315,10 +330,19 @@ function App() {
   const usesProjectModule=(r:RoofDesign)=>r.useProjectDefaultModule??(r.moduleId===projectDefaultModule(moduleCatalog,!!r.carport)?.id);
   const defaults=projectDocument.layoutDefaults??initialLayoutDefaults;
   const {alignEnds,excludeDetachedSingles}=projectDocument.layoutDefaults??{};
-  const applyRegionModule=(r:RoofDesign,item:ModuleCatalogItem,inherit:boolean)=>applyGlobalLayoutSwitches({
+  const syncCarportSpan=(r:RoofDesign,allRoofs:RoofDesign[]):RoofDesign=>{
+    if(!r.carport||r.carport.canopy)return r;
+    const span=carportSpan(r.carport,r.moduleSpec).totalWidth;
+    const nextRoof=r.layoutOptions.portrait?{...r.roof,width:span}:{...r.roof,depth:span};
+    if(!validRoofSize(nextRoof))return r;
+    const candidate={...r,roof:nextRoof};
+    if(allRoofs.some(o=>o.id!==r.id&&overlaps(roofRect(o),roofRect(candidate))))return r;
+    return candidate;
+  };
+  const applyRegionModule=(r:RoofDesign,item:ModuleCatalogItem,inherit:boolean,allRoofs=roofs)=>syncCarportSpan(applyGlobalLayoutSwitches({
     ...r,moduleId:item.id,moduleSpec:{...item.spec},useProjectDefaultModule:inherit,
     layoutOptions:item.spec.kind==='lightweight'&&activeLayoutAreas(r.layoutOptions).length?{...r.layoutOptions,layoutAreaEnabled:false}:r.layoutOptions,
-  },projectDocument.layoutDefaults);
+  },projectDocument.layoutDefaults),allRoofs);
   const updateModuleCatalog=(next:ModuleCatalogItem[])=>{
     if(!next.length||next.length>50||next.some(item=>!item.name.trim()||!validModule(item.spec)))return tx('组件名称和规格无效，未应用修改');
     if(roofs.some(r=>r.carport&&next.find(item=>item.id===r.moduleId)?.spec.kind==='lightweight'))return tx('车棚正在使用该组件，不能改为轻质组件');
@@ -327,7 +351,7 @@ function App() {
     setRoofs(current=>current.map(r=>{
       const inherit=usesProjectModule(r);
       const item=inherit?projectDefaultModule(next,!!r.carport):next.find(candidate=>candidate.id===r.moduleId);
-      return item?applyRegionModule(r,item,inherit):r;
+      return item?applyRegionModule(r,item,inherit,current):r;
     }));
     return null;
   };
@@ -491,7 +515,7 @@ function App() {
   const changeActiveRoofType=(kind:'flat'|'gable'|'single')=>{
     try{
       const nextRoof=applyGlobalLayoutSwitches(bindModule(applyRegionForm(active,kind)),projectDocument.layoutDefaults);
-      setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...nextRoof,arrays:[],previous:null,layoutSignature:'',layoutMessage:''}));
+      setRoofs(rs=>rs.map(r=>r.id!==active.id?r:{...nextRoof,arrays:[],manualLayout:undefined,previous:null,layoutSignature:'',layoutMessage:''}));
       setSelected(null);
     }catch(e){setFileMessage((e as Error).message);}
   };
@@ -499,7 +523,7 @@ function App() {
     if(active.carport)return;
     if(active.canopyZones?.length){setFileMessage(tx('请先删除屋面上的光伏棚，再更改屋面类型'));return;}
     const nextShading=!active.shadingOnly;
-    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:applyGlobalLayoutSwitches({...r,shadingOnly:nextShading||undefined,...(nextShading?{arrays:[],previous:null,layoutSignature:'',layoutMessage:''}:{})},projectDocument.layoutDefaults)));
+    setRoofs(rs=>rs.map(r=>r.id!==active.id?r:applyGlobalLayoutSwitches({...r,shadingOnly:nextShading||undefined,...(nextShading?{arrays:[],manualLayout:undefined,previous:null,layoutSignature:'',layoutMessage:''}:{})},projectDocument.layoutDefaults)));
     setSelected(null);
     setFileMessage(nextShading?tx('{0} 已设为仅作遮挡（不参与布置）',active.name):tx('{0} 已恢复为可布置屋面',active.name));
   };
@@ -519,6 +543,14 @@ function App() {
   const copySelection=()=>{setHasClip(true);if(selectedObstacle&&objectSelection.length>1){clipboard.current={objects:objectSelection.map(id=>structuredClone(obstacles.find(o=>o.id===id)!))};setFileMessage(tx('已复制 {0} 个对象，Ctrl+V 粘贴',objectSelection.length));}else if(selectedObstacle){clipboard.current={object:structuredClone(selectedObstacle)};setFileMessage(tx('已复制 {0}，Ctrl+V 粘贴',selectedObstacle.name));}else if(selection.length>1){clipboard.current={areas:selection.map(id=>structuredClone(roofs.find(r=>r.id===id)!))};setFileMessage(tx('已复制 {0} 个区域，Ctrl+V 粘贴',selection.length));}else{clipboard.current={area:structuredClone(active)};setFileMessage(tx('已复制 {0}，Ctrl+V 粘贴',active.name));}};
   const pasteSelection=(point=mode==='top'?pastePointer.current:undefined)=>{
     const clip=clipboard.current;if(!clip)return;
+    if(point&&('area' in clip||'areas' in clip)){
+      try{
+        const result=pasteRoofsAt(roofs,'areas' in clip?clip.areas:[clip.area],point,edges);
+        setRoofs(result.roofs);pickAreas(result.created);
+        setFileMessage(result.overlap?tx('粘贴的区域与其他区域重叠，请检查'):tx('已粘贴 {0} 个区域',result.created.length));
+      }catch(e){setFileMessage((e as Error).message);}
+      return;
+    }
     if(point&&('objects' in clip||'object' in clip)){
       const clips='objects' in clip?clip.objects:[clip.object];
       const list=pasteObstaclesAt(active,clips,toLocal(point,active));
@@ -533,11 +565,14 @@ function App() {
     if('areas' in clip){try{let next=roofs,overlap=false;const made:string[]=[];for(const area of clip.areas){const r=pasteRoof(next,area,edges);next=r.roofs;overlap||=r.overlap;made.push(next[next.length-1].id);}setRoofs(next);pickAreas(made);setFileMessage(overlap?tx('粘贴的区域与其他区域重叠，请检查'):tx('已粘贴 {0} 个区域',made.length));}catch(e){setFileMessage((e as Error).message);}return;}
     try{const r=pasteRoof(roofs,clip.area,edges),created=r.roofs[r.roofs.length-1];setRoofs(r.roofs);chooseRoof(created.id);setFileMessage(r.overlap?tx('{0} 与其他区域重叠，请检查',created.name):tx('已粘贴 {0}',created.name));}catch(e){setFileMessage((e as Error).message);}
   };
-  const clipboardKeys=useRef({copy:copySelection,paste:pasteSelection,save:()=>{void save();},copyPasteEnabled:false,saveEnabled:false});
-  clipboardKeys.current={copy:copySelection,paste:pasteSelection,save:()=>{void save();},copyPasteEnabled:workspaceKeys&&!viewOnly&&panel==='roof'&&hasSelection&&activeSelected,saveEnabled:entry==='workspace'&&!addonOpen&&!layoutAreaOpen&&!imageOpen&&!calibration&&!newProjectOpen&&!viewOnly};
+  const clipboardKeys=useRef({copy:copySelection,paste:pasteSelection,save:()=>{void save();},pasteEnabled:false,copyPasteEnabled:false,saveEnabled:false});
+  clipboardKeys.current={copy:copySelection,paste:pasteSelection,save:()=>{void save();},pasteEnabled:workspaceKeys&&!viewOnly&&panel==='roof'&&!running&&hasSelection,copyPasteEnabled:workspaceKeys&&!viewOnly&&panel==='roof'&&hasSelection&&activeSelected,saveEnabled:entry==='workspace'&&!addonOpen&&!layoutAreaOpen&&!imageOpen&&!calibration&&!newProjectOpen&&!viewOnly};
   useEffect(()=>{
-    const key=(e:KeyboardEvent)=>{const k=clipboardKeys.current;if(e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;const c=e.key.toLowerCase();if(c==='s'&&k.saveEnabled){e.preventDefault();k.save();return;}if(!k.copyPasteEnabled||isTextEditing(e.target))return;
-      if(c==='c'&&!window.getSelection()?.toString()){e.preventDefault();k.copy();}else if(c==='v'&&clipboard.current){e.preventDefault();k.paste();}};
+    const key=(e:KeyboardEvent)=>{const k=clipboardKeys.current;if(e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;const c=e.key.toLowerCase();if(c==='s'&&k.saveEnabled){e.preventDefault();k.save();return;}if(isTextEditing(e.target))return;
+      const clip=clipboard.current;
+      if(c==='v'&&k.pasteEnabled&&clip&&('area' in clip||'areas' in clip)){e.preventDefault();k.paste();return;}
+      if(!k.copyPasteEnabled)return;
+      if(c==='c'&&!window.getSelection()?.toString()){e.preventDefault();k.copy();}else if(c==='v'&&k.pasteEnabled&&clipboard.current){e.preventDefault();k.paste();}};
     window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
   },[]);
   /** Stage every roof element on the existing canvas; no object is written until confirmation. */
@@ -616,6 +651,11 @@ function App() {
     setImageOpen(true);
   }
   const openCanvasMenu=(id:string,x:number,y:number,point?:Point)=>{
+    if(!id){
+      const clip=clipboard.current;
+      if(point&&workspaceKeys&&panel==='roof'&&!running&&hasSelection&&clip&&('area' in clip||'areas' in clip))setCanvasMenu({id,x,y,point});
+      return;
+    }
     const t=parseCanvasId(id);
     if(t.kind==='overlay'){setSelectedOverlay(t.overlayId);return;}
     if(t.kind==='canopy'){pickKey(t.roofId);setSelectedCanopy({roofId:t.roofId,id:t.zoneId});return;}
@@ -832,7 +872,8 @@ function App() {
     }
     setImageOpen(false);setSettingsTab(null);setCalibration(null);setFileMessage('');setEntry('workspace');
   }
-  const runAll=()=>startLayout(async run=>{
+  const runLayout=()=>withManualConfirmation([active],performLayout);
+  const performAll=()=>startLayout(async run=>{
     if(!checkLocation())return;
     try{
       if(roofs.some((r,i)=>roofs.slice(i+1).some(s=>overlaps(roofRect(r),roofRect(s)))))throw new Error(tx('屋面之间存在重叠，请先调整轮廓'));
@@ -841,7 +882,7 @@ function App() {
       const next=roofs.map(r=>{
         const result=results.get(r.id);
         if(!result)return r;
-        return {...r,previous:r.arrays,arrays:result.arrays,layoutSignature:layoutSignatureFor(r,edges,shadowSources),layoutMessage:''};
+        return {...r,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(r,edges,shadowSources),layoutMessage:''};
       });
       const total=totals(next);
       setRoofs(next);setSelected(null);
@@ -850,6 +891,7 @@ function App() {
         :tx('全部屋面已布置 · {0} 块 · {1} kWp',total.count,total.capacity.toFixed(1)));
     }catch(e){setFileMessage((e as Error).message);}
   });
+  const runAll=()=>withManualConfirmation(roofs,performAll);
   const updateCarport=(carport:CarportOptions)=>setRoofs(prev=>prev.map(r=>r.id===active.id?{...r,carport,previous:null}:r));
   const createRegion=(form:RegionForm)=>{
     setCreating(false);setDrawingIntent('create');setDrawingForm(form);
@@ -860,7 +902,7 @@ function App() {
     while(hasSelection&&roofs.some(r=>r.name===`${prefix} ${n}`))n++;
     const name=`${prefix} ${n}`;
     const r=newRegionDefaults(initialRegionForm(carport?carportFromPrevious(active,name):roofFromPrevious(active,name),form));
-    if(baseImage||coreEdition&&(carport||canopy)){
+    if(baseImage||carport||canopy){
       if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);}
       setDrawingDraft(r);
       setPanel('roof');setCollapsed(false);setMode('top');setNavigationMode('select');setCanvasMenu(null);setDisplayOpen(false);setSunOpen(false);setOverlayOpen(false);setMeasureTool(null);
@@ -897,6 +939,9 @@ function App() {
   };
   const worldZones=useMemo(()=>showPlanShade&&mode==='top'&&hasSelection&&!inlineDrawing
     ?planShadeZones(roofs,designRays):[],[showPlanShade,mode,hasSelection,inlineDrawing,roofs,designRays]);
+  const manualShadowPolygons=useMemo(()=>manualRoof&&designRays.length
+    ?planShadeZones(roofs,designRays).filter(z=>z.id.startsWith(manualRoof.id+'/')).map(z=>z.points)
+    :[],[manualRoof,roofs,designRays]);
   const winterCheck=useMemo(()=>showWinterCheck&&mode==='3d'&&hasSelection?winterCheckLines(roofs,designRays,true):undefined,[showWinterCheck,mode,hasSelection,roofs,designRays]);
   // The Core canvas draws actual shaded areas separately. Red is reserved for geometry conflicts.
   const issuesOnCanvas=useMemo(()=>worldIssues(roofs,coreEdition?[]:designRays,true,checks),[roofs,designRays,checks]);
@@ -948,6 +993,8 @@ function App() {
   const calibrationView=calibration&&<CalibrationWorkspace base={calibration.base} recalibrating={calibration.mode==='rescale'} roofs={hasSelection?roofs:[]} onCancel={cancelCalibration} onConfirm={confirmCalibration}/>;
   if(entry!=='workspace')return calibrationView??<ProjectStart sunSettings={sunSettings} onSunSettings={setSunSettings} pendingDrawing={baseImage&&!baseImage.metersPerPixel?baseImage.name:undefined} name={projectName} address={projectAddress} onName={setProjectName} onAddress={changeAddress} phone={phone} creating={entry==='new'} busy={importing} message={fileMessage} recent={recent} restoring={restoring} onOpenRecent={id=>void openRecent(id)} onRemoveRecent={id=>void deleteRecent(id)} onNew={createBlankProject} onBack={()=>setEntry('welcome')} onOpen={openFile} onCreate={(mode,file)=>{if(!locationResolved(sunSettings)){setFileMessage(tx('请先填写可识别地点或完整经纬度。'));return;}setFileMessage('');if(mode==='drawing'){if(!file&&baseImage&&!baseImage.metersPerPixel){setCalibration({mode:'rescale',base:baseImage});}else void loadImage(file);}else{const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);setImageOpen(false);setHistoryEpoch(n=>n+1);setEntry('workspace');}}}/>;
   return (<>
+      {manualConfirm&&<ManualLayoutConfirm names={manualConfirm.names} onClose={()=>setManualConfirm(undefined)}
+        onConfirm={()=>{setManualConfirm(undefined);manualConfirm.run();}}/>}
     {calibrationView}
     <main inert={!!calibration}>
       {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending:[]} onClose={()=>setLayoutReportOpen(false)}/>}
@@ -963,8 +1010,8 @@ function App() {
 
 
       {newProjectOpen&&<NewProjectDialog saving={saving} error={startsWithText(fileMessage,'保存失败：{0}')?fileMessage:undefined} onCancel={()=>setNewProjectOpen(false)} onDiscard={createBlankProject} onSave={async()=>{if(await save())createBlankProject();}}/>}
-      <section className={`workspace workspace-forma${inlineDrawing?' is-drawing':''}`}>
-        <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{setOverlayOpen(false);if(id==='report'&&coreEdition){setLayoutReportOpen(true);return;}setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen} stress={stress}
+      <section className={`workspace workspace-forma${inlineDrawing||manualRoof?' is-drawing':''}${manualRoof?' is-manual-layout':''}`}>
+        <TopBar viewOnly={viewOnly} panel={panel} collapsed={collapsed} onSelectStep={id=>{setOverlayOpen(false);if(id==='report'&&coreEdition){setLayoutReportOpen(true);return;}setPanel(id);setCollapsed(false);if(id==='layout'&&hasSelection)setActiveSelected(true);}} saveNotice={saveNotice} onDismissSaveNotice={()=>setSaveNotice(null)} onHome={goHome} onLogout={()=>void logout(()=>flushAutosave.current?.())} onLanguage={coreEdition?undefined:()=>void setLanguage(otherLanguage,()=>flushAutosave.current?.())} importing={importing} saving={saving} running={running} imageOpen={imageOpen||!!manualRoof} stress={stress}
           fileInput={fileInput} fileName={projectFile.name} onDeliver={coreEdition?undefined:()=>{setOverlayOpen(false);setPanel('report');setCollapsed(false);}} onSave={()=>void save()}
           overlayOpen={overlayOpen} onToggleOverlay={()=>{
             if(overlayOpen){setOverlayOpen(false);return;}
@@ -984,19 +1031,33 @@ function App() {
 
 
 
-        <aside className={`editor-float sidebar-drawer ${collapsed&&!overlayOpen ? 'is-collapsed' : ''}`} data-page={overlayOpen?'underlay':panel==='report'?'report':panel==='roof'||panel==='project'?'roof':'layout'} aria-label={tx('操作面板')} onKeyDown={e => {
-          if(e.key==='Escape'&&!e.defaultPrevented&&!inlineDrawing&&!measureTool){
+        <aside className={`editor-float sidebar-drawer ${collapsed&&!overlayOpen&&!manualRoof ? 'is-collapsed' : ''}`} data-page={manualRoof?'layout':overlayOpen?'underlay':panel==='report'?'report':panel==='roof'||panel==='project'?'roof':'layout'} aria-label={tx('操作面板')} onKeyDown={e => {
+          if(e.key==='Escape'&&!e.defaultPrevented&&!inlineDrawing&&!measureTool&&!manualRoof){
             if(overlayOpen)setOverlayOpen(false);
             else setCollapsed(true);
           }
         }}>
-          {overlayOpen&&<ImageOverlayPanel
+          {manualRoof&&<ManualLayoutEditor roof={manualRoof} base={baseImage} viewRotation={viewRotation}
+            roofYaw={geographicYaw(manualRoof)} limit={MAX_PROJECT_PANELS-totals(roofs.filter(r=>r.id!==manualRoof.id)).count}
+            viewport={viewportEl} shadowPolygons={manualShadowPolygons}
+            onClose={()=>setManualRoofId(undefined)} onDone={next=>{
+              const result=totals([{...manualRoof,arrays:next}]);
+              const hasManual=next.some(manualRoofArray);
+              setRoofs(rs=>rs.map(r=>r.id!==manualRoof.id?r:{
+                ...r,arrays:next,manualLayout:hasManual||undefined,previous:r.arrays,
+                layoutSignature:next.length?layoutSignatureFor(r,edges,shadowSources):'',
+                layoutMessage:'',
+              }));
+              setFileMessage(tx('手动布置已完成 · {0} 块 · {1} kWp',result.count,result.capacity.toFixed(1)));
+              setSelected(null);setManualRoofId(undefined);
+            }}/>}
+          {!manualRoof&&overlayOpen&&<ImageOverlayPanel
            mainBase={baseImage&&!baseImage.blank&&baseImage.metersPerPixel?baseImage:undefined}
            onMainBaseChange={patch=>setBaseImage(base=>base&&({...base,...patch}))}
            onCrop={()=>{setOverlayOpen(false);setDrawingIntent('crop');setDrawingTool('roof');setDrawingForm(undefined);setImageOpen(true);}}
            onResetCrop={baseImage?.crop?()=>setBaseImage({...baseImage,crop:undefined}):undefined}
            items={imageOverlays} selected={selectedOverlay} center={hasSelection?{x:active.x,z:active.z}:{x:0,z:0}} initialWidth={hasSelection?active.roof.width:baseImage?.metersPerPixel?baseImage.width*baseImage.metersPerPixel*.35:30} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>}
-          <div className="sidebar-panel-stack" hidden={overlayOpen}>
+          <div className="sidebar-panel-stack" hidden={overlayOpen||!!manualRoof}>
 
 
 
@@ -1040,7 +1101,7 @@ function App() {
            <p>{tx('该区域为障碍建筑（仅作遮挡），不参与光伏布置与装机统计。')}</p>
            <button type="button" className="subtle-action-row" disabled={running||stress} onClick={toggleActiveShadingOnly}><Icon name="flat-roof"/><span>{tx('转为可布置屋面')}</span></button>
           </div>:<>
-          <ModulePicker items={moduleCatalog} value={active.moduleId} inherited={usesProjectModule(active)} standardOnly={!!active.carport} disabled={running||stress} onSelect={(item,inherit)=>setRoofs(rs=>rs.map(r=>r.id===active.id?applyRegionModule(r,item,inherit):r))}/>
+          <ModulePicker items={moduleCatalog} value={active.moduleId} inherited={usesProjectModule(active)} standardOnly={!!active.carport} disabled={running||stress} onSelect={(item,inherit)=>setRoofs(rs=>rs.map(r=>r.id===active.id?applyRegionModule(r,item,inherit,rs):r))}/>
 
 
 
@@ -1061,6 +1122,7 @@ function App() {
            </div>
           </div>}
           <AutoPanel roofId={active.id} roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
+            onManualLayout={!active.carport&&!active.shadingOnly&&hasSelection&&activeSelected&&!needsOutline?()=>{setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);setCanvasMenu(null);setMeasureTool(null);setCollapsed(false);setManualRoofId(active.id);}:undefined}
             revealExtra={activeCanopyId??(activeLimitIndex===undefined?undefined:`limit-${activeLimitIndex}`)}
             limitSettings={<div className="layout-limit-controls">
               <button type="button" className="layout-limit-action" data-drawing-anchor="layout-limit" disabled={limits.length>=50} onClick={()=>openLimitedArea(active)}>
@@ -1076,27 +1138,25 @@ function App() {
              onDraw={id=>openCanopyDrawing(active,id)} onChange={updateCanopyZone} onDelete={deleteCanopyZone}/>}
             onEdge={edgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride}:r))}
             onRidgeEdge={ridgeEdgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,ridgeEdgeOverride}:r))}
-            onResetEdges={active.edgeOverride!==undefined||active.pitch&&active.ridgeEdgeOverride!==undefined
-              ?()=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride:undefined,...(r.pitch?{ridgeEdgeOverride:undefined}:{})}:r))
-              :undefined} options={{...layoutOptions,carport:active.carport,pitch:active.pitch,module:moduleSpec,roofYaw:geographicYaw(active)}} onChange={v=>{const {module,roofYaw,pitch,carport,...rules}=v;if(!active.pitch&&!active.carport&&(rules.frontHeight??DEFAULT_FRONT_HEIGHT)!==(layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT))setArrays(as=>as.map(a=>a.surface||a.mounting?a:{...a,frontHeight:rules.frontHeight??DEFAULT_FRONT_HEIGHT}));setLayoutOptions(rules);}} disabled={stress||running||layoutAreaOpen}/></section>
+            options={{...layoutOptions,carport:active.carport,pitch:active.pitch,module:moduleSpec,roofYaw:geographicYaw(active)}} onChange={v=>{const {module,roofYaw,pitch,carport,...rules}=v;if(!active.pitch&&!active.carport&&(rules.frontHeight??DEFAULT_FRONT_HEIGHT)!==(layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT))setArrays(as=>as.map(a=>a.surface||a.mounting?a:{...a,frontHeight:rules.frontHeight??DEFAULT_FRONT_HEIGHT}));setLayoutOptions(rules);}} disabled={stress||running||layoutAreaOpen}/></section>
           </>}
           </div>
-          {((areaDrawing||objectDrawing)||panel==='roof'&&hasSelection&&activeSelected)&&<RegionPanel editRequest={elementEditRequest?.roofId===active.id?elementEditRequest:undefined} onEditRequestHandled={()=>setElementEditRequest(null)} creatingRegion={areaDrawing&&drawingIntent==='create'} geometryOnly={areaDrawing} creatingObject={objectDrawing&&objectDraft?{draft:objectDraft,onChange:setObjectDraft,editing:drawingIntent==='reshape-object'}:undefined} region={areaDrawing?drawingDraft??active:active} objectSelection={objectSelection} disabled={running||stress||objectDrawing||cuttingSpans} onChange={patch=>{if(areaDrawing)setDrawingDraft(d=>({...d??structuredClone(active),...patch}));else setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,...patch}:r));}} onCutSpans={openCutSpans} highlightedSpan={highlightedSpan} onHighlightSpan={setHighlightedSpan} onObjectSelectionChange={ids=>{setSelected(null);setSelectedObstacle(ids[0]??null);setPickedObjects(ids.slice(1));}} onAdd={addRegionObject} onDeleteObjects={deleteObjects} onApplyObjectEdit={applyObjectEdit} onApplyObjectArray={applyObjectArray} onPreviewObjectArray={setElementArrayPreview} onUngroupArray={ungroupArray}/>}
+          {((areaDrawing||objectDrawing)||panel==='roof'&&hasSelection&&activeSelected)&&<RegionPanel editRequest={elementEditRequest?.roofId===active.id?elementEditRequest:undefined} onEditRequestHandled={()=>setElementEditRequest(null)} creatingRegion={areaDrawing&&drawingIntent==='create'} geometryOnly={areaDrawing} creatingObject={objectDrawing&&objectDraft?{draft:objectDraft,onChange:setObjectDraft,editing:drawingIntent==='reshape-object'}:undefined} region={areaDrawing?drawingDraft??active:active} objectSelection={objectSelection} disabled={running||stress||objectDrawing||cuttingSpans} onChange={patch=>{if(areaDrawing)setDrawingDraft(d=>({...d??structuredClone(active),...patch}));else setRoofs(rs=>rs.map(r=>r.id===active.id?syncCarportSpan({...r,...patch},rs):r));}} onCutSpans={openCutSpans} highlightedSpan={highlightedSpan} onHighlightSpan={setHighlightedSpan} onObjectSelectionChange={ids=>{setSelected(null);setSelectedObstacle(ids[0]??null);setPickedObjects(ids.slice(1));}} onAdd={addRegionObject} onDeleteObjects={deleteObjects} onApplyObjectEdit={applyObjectEdit} onApplyObjectArray={applyObjectArray} onPreviewObjectArray={setElementArrayPreview} onUngroupArray={ungroupArray}/>}
           </div>
 
           {!inlineDrawing&&!collapsed&&panel==='roof'&&fileMessage&&<p role="status" className="file-message panel-toast">{fileMessage}</p>}
           <div className="design-result sidebar-footer" hidden={collapsed||!hasSelection||!activeSelected||panel!=='layout'||!!active.shadingOnly}>{fileMessage && <p role="status" className="file-message">{fileMessage}</p>}
-            <LayoutStatus active={active} arrays={arrays} sunSettings={sunSettings} issues={issues} needsOutline={needsOutline} layoutStale={layoutStale} count={count} capacity={capacity} shadow={shadow}/>
+            <LayoutStatus active={active} arrays={arrays} sunSettings={sunSettings} issues={issues} needsOutline={needsOutline} layoutStale={layoutStale} count={count} capacity={capacity} shadow={active.manualLayout?undefined:shadow}/>
             {(startsWithText(layoutMessage,'请检查光伏棚参数：{0}')||startsWithText(layoutMessage,'请检查参数：{0}。组件长宽 0.2–5m，功率 1–2000Wp，平屋面连排 1–{1}，坡屋面 1–6、列数 1–100，间距不得为负。')) && <p className="layout-message validation-error" role="status">{layoutMessage}</p>}
 
           </div>
           </div>
         </aside>
-        <div className="viewport">
+        <div ref={setViewportEl} className="viewport">
           {inlineDrawing&&drawingEditor}
-          {collapsed&&!overlayOpen&&<button className="sidebar-expand-trigger" onClick={()=>setCollapsed(false)} aria-label={tx('展开面板')}><Icon name="chevron-right"/><span>{hasSelection&&activeSelected?active.name:hasSelection?tx('未选中区域'):projectName}</span></button>}
+          {!manualRoof&&collapsed&&!overlayOpen&&<button className="sidebar-expand-trigger" onClick={()=>setCollapsed(false)} aria-label={tx('展开面板')}><Icon name="chevron-right"/><span>{hasSelection&&activeSelected?active.name:hasSelection?tx('未选中区域'):projectName}</span></button>}
 
-          <ViewportTools showPlanShade={showPlanShade} onTogglePlanShade={()=>setShowPlanShade(v=>!v)}
+          {!manualRoof&&<><ViewportTools showPlanShade={showPlanShade} onTogglePlanShade={()=>setShowPlanShade(v=>!v)}
             drawing={inlineDrawing} viewOnly={viewOnly} mode={mode} eyeLevel={eyeLevel} onToggleEyeLevel={coreEdition?undefined:()=>setEyeLevel(v=>!v)} navigationMode={navigationMode} running={running} displayOpen={displayOpen} sunOpen={sunOpen}
             viewRotation={viewRotation} horizonActive={horizonDrawing} onViewRotation={setViewRotation} onToggleHorizon={openHorizonCalibration} onResetRotation={()=>setViewRotation(0)}
             onDownload={downloadLayoutImage} downloadDisabled={stress||!hasSelection}
@@ -1127,6 +1187,7 @@ function App() {
           {mode==='top'&&<CanvasLegend/>}
           {mode==='top'&&selectBox&&<SelectBox rect={selectBox}/>}
           {patternAt&&<div className="pattern-float" style={{left:patternAt.x,top:patternAt.y}}><PatternButton label={tx('阵列')} disabled={false} actions={patternAt.objectId?objectPattern(patternAt.objectId):areaPattern} openSignal={patternAt.n}>{null}</PatternButton></div>}
+          </>}
           <Suspense
             fallback={<div className="loading">{tx('正在加载')} {engine}…</div>}
           >
@@ -1141,6 +1202,7 @@ function App() {
               onScale={value=>{metersPerPixel.current=value;}} onNorth={northStore.set} measureTool={measureTool} measureClear={measureClear} onMeasureCount={setMeasureCount} showGrid={showGrid} showSiteLabels={!inlineDrawing}
               sites={sceneSites}
               focus={bounds}
+              onPlanFrame={v=>{planFrame.current=v;}}
               onDrawingView={v=>{if(!imageOpen&&(hasSelection||!baseImage?.blank))drawingView.current=v;}}
               restoreDrawingView={restoredDrawingView}
               roof={bounds}
@@ -1186,7 +1248,7 @@ function App() {
                 },
               }}
               onEditObject={id=>{if(!viewOnly&&mode==='top')editCanvasObject(resolvePreviewHit(id)??id);}}
-              onObjectMenu={(id,x,y,point)=>{if(!viewOnly)openCanvasMenu(resolvePreviewHit(id)??id,x,y,point);}}
+              onObjectMenu={(id,x,y,point)=>{if(!viewOnly)openCanvasMenu(id?(resolvePreviewHit(id)??id):'',x,y,point);}}
               onCanvasPointer={point=>{pastePointer.current=point;}}
               directionMarkerColor={inlineDrawing||overlayOpen?undefined:directionMarkerStyle==='hidden'?undefined:directionMarkerColors[directionMarkerStyle]}
               layoutMarker={(()=>{
@@ -1204,13 +1266,16 @@ function App() {
 
             />
           </Suspense>
+          {rotationId===active.id&&mode==='top'&&<RoofRotationOverlay roof={active} roofs={roofs} frame={planFrame} close={()=>setRotationId(null)} apply={next=>{
+            setRoofs(rs=>rs.map(r=>r.id===next.id?next:r));setRotationId(null);
+          }}/>}
         </div>
       {canvasMenu&&<CanvasObjectMenu menu={canvasMenu} canReshape={!!baseImage} onEdit={editCanvasObject} onClose={()=>setCanvasMenu(null)}
         actions={panel==='roof'&&!running&&!stress?(parseCanvasId(canvasMenu.id).kind==='object'&&selectedObstacle
           ?{count:objectSelection.length,keyName:selectedObstacle.name,canPaste:hasClip,
             canPattern:objectSelection.length===1||!!selectedObstacle.arrayGroup&&objectSelection.every(id=>active.obstacles.some(o=>o.id===id&&o.arrayGroup?.id===selectedObstacle.arrayGroup?.id)),
             onCopy:copySelection,onPaste:()=>pasteSelection(canvasMenu.point),onPattern:()=>requestElementAction(active.id,selectedObstacle.id,'array'),onAlign:alignObjects,onDelete:()=>deleteObjects(objectSelection)}
-          :{count:selection.length,keyName:active.name,canPaste:hasClip,onCopy:copySelection,onPaste:()=>pasteSelection(canvasMenu.point),onPattern:()=>setPatternAt(p=>({x:canvasMenu.x,y:canvasMenu.y,n:(p?.n??0)+1})),onAlign:alignSelection,onDelete:deleteSelection}):undefined}/>}
+          :{count:selection.length,keyName:active.name,canPaste:hasClip,onRotate:()=>setRotationId(active.id),onCopy:copySelection,onPaste:()=>pasteSelection(canvasMenu.point),onPattern:()=>setPatternAt(p=>({x:canvasMenu.x,y:canvasMenu.y,n:(p?.n??0)+1})),onAlign:alignSelection,onDelete:deleteSelection}):undefined}/>}
       {openAddon&&!openAddon.early&&openAddon.panel?.(addonContext)}
       {!inlineDrawing&&drawingEditor}
       </section>

@@ -129,7 +129,7 @@ export function snapPolygonPoint(
  * Preserve an active alignment when a nearby outline crosses it. Only fall
  * back to the alignment by itself when there is no local intersection.
  */
-export function snapAlignedOutline(raw:Point,alignment:PolygonSnap|undefined,outlines:Point[][],unit:number,angleRad=0):PolygonSnap|undefined{
+export function snapAlignedOutline(raw:Point,alignment:PolygonSnap|undefined,outlines:Point[][],unit:number,angleRad=0,maxGap=guideRadius):PolygonSnap|undefined{
  const target=snapDrawingPoint(raw,outlines,unit);
  if(!target)return alignment;
  if(!alignment?.guides.length)return {point:target.point,guides:[],target:true};
@@ -141,7 +141,7 @@ export function snapAlignedOutline(raw:Point,alignment:PolygonSnap|undefined,out
  let nearest=Infinity;
  const consider=(point:Point)=>{
   const gap=distance(raw,point);
-  if(gap>guideRadius*unit)return;
+  if(gap>maxGap*unit)return;
   const guides=matching(point).map(guide=>({...guide,to:point}));
   if(guides.length&&(!best||guides.length>best.guides.length||guides.length===best.guides.length&&gap<nearest)){
    best={point,guides,target:true};nearest=gap;
@@ -162,6 +162,13 @@ export function snapAlignedOutline(raw:Point,alignment:PolygonSnap|undefined,out
 }
 
 /** Adjust a moving edge along its normal so it stays parallel to its starting edge. */
+/** For a rectangle first edge, retain view-axis alignment at a boundary.
+ * The pointer may be within both independent pixel bands at once. */
+export function snapKeepoutEnd(raw:Point,start:Point,outlines:Point[][],unit:number,angleRad=0):PolygonSnap|undefined{
+ const alignment=distance(raw,start)>guideRadius*unit? snapPolygonPoint(raw,[start],unit,angleRad):undefined;
+ return snapAlignedOutline(raw,alignment,outlines,unit,angleRad,Math.hypot(guideRadius,edgeRadius));
+}
+
 export function snapDrawingEdge(a:Point,b:Point,outlines:Point[][],unit:number):Point|undefined{
  const length=distance(a,b);
  if(!length)return;

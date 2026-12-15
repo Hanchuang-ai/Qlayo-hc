@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { autoLayout } from './auto-layout';
-import { detect, obstacles } from './domain';
+import { corners, detect, geometry, obstacles } from './domain';
+import { polygonContains } from './polygon';
 const options = { portrait: true, tilt: 20, edge: 0.5, gap: 1, maxColumns: 18 };
 it('fills a roof and avoids rotated obstacles without array collisions', () => {
   for (const portrait of [true, false]) {
@@ -47,4 +48,25 @@ it('lays out a non-cardinal compass azimuth within the roof setback',()=>{
   expect(result.count).toBeGreaterThan(0);
   for(const array of result.arrays)expect(array.azimuth).toBeCloseTo(162.5);
   expect(detect(result.arrays,[],{width:29,depth:19})).toEqual([]);
+});
+
+it('fills the diagonal corner of bands measured from the bottom', () => {
+  const roof = {
+    width: 40.5,
+    depth: 65.7,
+    outline: [{ x: -20.25, z: -32.85 }, { x: 20.25, z: -27 },
+      { x: 20.25, z: 32.85 }, { x: -20.25, z: 32.85 }],
+  };
+  const settings = {
+    ...options, tilt: 5, tableRows: 3, maxColumns: 16, wallHeight: 0,
+    spacingMode: 'solar' as const, shadowLatitude: 38.0455,
+    module: { width: 1.134, length: 2.382, power: 660, gap: 0.02 },
+  };
+  const { arrays, count } = autoLayout(roof, [], settings);
+  expect(count).toBe(668);
+  expect(arrays).toContainEqual(expect.objectContaining({ rows: 2, columns: 8, x: expect.closeTo(14.69, 1) }));
+  for (const array of arrays) {
+    expect(polygonContains(roof.outline, corners({ ...array, ...geometry(array) }), settings.edge)).toBe(true);
+  }
+  expect(detect(arrays, [], roof)).toEqual([]);
 });

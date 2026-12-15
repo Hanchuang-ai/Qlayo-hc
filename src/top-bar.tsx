@@ -1,4 +1,4 @@
-import type {RefObject} from 'react';
+import type {KeyboardEvent,RefObject} from 'react';
 import {Icon} from './workbench-ui';
 import {BrandMark} from './brand-logo';
 import {useAccount} from './account';
@@ -25,6 +25,26 @@ type Props=TopBarState&{
 };
 /** Run a project-menu action and close the menu first. */
 const menuAction=(action:()=>void)=>(e:{currentTarget:Element})=>{e.currentTarget.closest('details')?.removeAttribute('open');action();};
+function handleProjectMenuKeyDown(event:KeyboardEvent<HTMLDetailsElement>){
+ const menu=event.currentTarget;
+ if(!menu.open)return;
+ if(event.key==='Escape'){
+  event.preventDefault();
+  event.stopPropagation();
+  menu.open=false;
+  menu.querySelector<HTMLElement>(':scope > summary')?.focus();
+  return;
+ }
+ if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+ const items=Array.from(menu.querySelectorAll<HTMLElement>(':scope > div button:not(:disabled)')).filter(el=>el.getClientRects().length>0);
+ if(!items.length)return;
+ const index=items.indexOf(document.activeElement as HTMLElement);
+ const next=event.key==='ArrowDown'?(index<0?0:(index+1)%items.length)
+  :event.key==='ArrowUp'?(index<=0?items.length-1:index-1)
+  :event.key==='Home'?0:items.length-1;
+ event.preventDefault();
+ items[next]?.focus();
+}
 const isMac=typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/i.test(navigator.platform||navigator.userAgent);
 /** Narrow 56px Left Rail: Display-only Logo | Stage Tabs (区域 / 布置 / 报告) | Save | Global Settings | Project Menu. */
 export function TopBar(p:Props){
@@ -54,7 +74,7 @@ export function TopBar(p:Props){
     {p.saveNotice&&<p key={p.saveNotice.id} className={`save-notice${p.saveNotice.error?' is-error':''}`} role={p.saveNotice.error?'alert':'status'}><Icon name={p.saveNotice.error?'alert':'check'}/><span>{p.saveNotice.text}</span>{p.saveNotice.error&&<button className="icon-button" aria-label={tx('关闭')} title={tx('关闭')} onClick={p.onDismissSaveNotice}><Icon name="close"/></button>}</p>}
    </div>}
    {!p.viewOnly&&<button className="rail-btn rail-tab rail-utility icon-button" aria-label={tx('全局设置')} title={tx('全局设置')} onClick={p.onSettings}><Icon name="settings"/><small>{tx('设置')}</small></button>}
-   <details className="project-menu">
+   <details className="project-menu" onKeyDown={handleProjectMenuKeyDown}>
     <summary className="rail-btn rail-tab rail-utility icon-button" title={tx('更多')} aria-label={tx('更多')}><Icon name="more"/><small>{tx('更多')}</small></summary>
     <div>
      <button onClick={menuAction(p.onHome)}><Icon name="home"/>{tx('返回首页')}</button>

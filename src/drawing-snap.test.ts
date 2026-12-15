@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {snapAlignedOutline,snapDrawingEdge,snapDrawingMove,snapDrawingPoint,snapPolygonPoint} from './drawing-snap';
+import {snapKeepoutEnd,snapAlignedOutline,snapDrawingEdge,snapDrawingMove,snapDrawingPoint,snapPolygonPoint} from './drawing-snap';
 import {horizonCalibrationAngle} from './image-editor';
 
 const rectangle=(x:number,z:number,width:number,height:number)=>[
@@ -80,4 +80,28 @@ it('uses the outline intersection without losing the horizontal polygon guide',(
  expect(snap?.guides[0]).toMatchObject({axis:'horizontal',to:{x:8,z:8}});
  const parallel=[{x:0,z:12},{x:40,z:12},{x:40,z:40}];
  expect(snapAlignedOutline(cursor,alignment,[parallel],1)).toEqual(alignment);
+});
+
+describe('keepout first edge snapping',()=>{
+ for(const angle of [0,-9.77*Math.PI/180]){
+  const rotate=(x:number,z:number)=>({x:x*Math.cos(angle)+z*Math.sin(angle),z:z*Math.cos(angle)-x*Math.sin(angle)});
+  const targets=[rectangle(0,0,75.617,129.564).map(p=>rotate(p.x,p.z))];
+  for(const vertical of [true,false]){
+   it('combines the '+(vertical?'vertical':'horizontal')+' guide and opposite edge at '+angle,()=>{
+    const start=vertical?rotate(37,0):rotate(0,60);
+    const end=vertical?rotate(37,129.564):rotate(75.617,60);
+    const cursor=vertical?rotate(37.7,129.064):rotate(75.117,60.7);
+    const snap=snapKeepoutEnd(cursor,start,targets,.1,angle);
+    expect(snap?.target).toBe(true);
+    expect(snap?.point.x).toBeCloseTo(end.x,7);
+    expect(snap?.point.z).toBeCloseTo(end.z,7);
+    expect(snap?.guides[0].axis).toBe(vertical?'vertical':'horizontal');
+   });
+  }
+ }
+ it('leaves oblique lines free and still snaps them to a nearby edge',()=>{
+  const targets=[rectangle(0,0,100,100)],start={x:40,z:0};
+  expect(snapKeepoutEnd({x:60,z:80},start,targets,1)).toBeUndefined();
+  expect(snapKeepoutEnd({x:60,z:97},start,targets,1)?.point).toEqual({x:60,z:100});
+ });
 });

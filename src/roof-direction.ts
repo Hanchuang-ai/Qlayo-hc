@@ -1,3 +1,5 @@
+import {corners,type Point} from './domain';
+import type {Footprint} from './polygon';
 import {directionMarkerLength} from './direction-marker-style';
 import {rescaleGableSpans,type RoofPitch} from './pitched-roof';
 
@@ -21,6 +23,19 @@ export function turnPitch(p:RoofPitch,roof?:{width:number;depth:number}):RoofPit
  }
  return {...p,axis:p.axis==='x'?'z':'x',high:p.axis==='z'?-p.high as 1|-1:p.high};
 }
+/** A mono-pitch high eave can only follow actual edges on the high side. */
+export function highEaveSegments(roof:Footprint,{axis,high}:RoofPitch):[Point,Point][]{
+ const outline=corners({...roof,x:0,z:0,yaw:0});
+ const extreme=Math.max(...outline.map(point=>point[axis]*high));
+ const isHigh=(point:Point)=>Math.abs(point[axis]*high-extreme)<=1e-7;
+ const segments:[Point,Point][]=[];
+ for(let i=0;i<outline.length;i++){
+  const a=outline[i],b=outline[(i+1)%outline.length];
+  if(isHigh(a)&&isHigh(b))segments.push([a,b]);
+ }
+ return segments;
+}
+
 export function pitchSegments(width:number,depth:number,p:RoofPitch):number[][]{
  if(p.kind==='gable')return [gableRidgeLine(width,depth,p.axis)];
  const length=directionMarkerLength(width,depth),widthOfArrow=length*5/18;

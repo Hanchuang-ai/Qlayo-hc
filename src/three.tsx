@@ -5,7 +5,7 @@ import {footprintCenter,insidePolygon,segmentDistance} from './polygon';
 import {FootprintGeometry,footprintLines} from './footprint-mesh';
 import {arrayLocationDimensions} from './array-dimensions';
 import { CanopyWalkwayPlan,CarportSupports } from './carport-supports';
-import {gableRidgeLine,pitchSegments,carportColumnEdge} from './roof-direction';
+import {gableRidgeLine,highEaveSegments,pitchSegments,carportColumnEdge} from './roof-direction';
 import {gablePlanLines,gableSpanHighlightPositions} from './gable-geometry';
 import {canvasColours,useColourBlind} from './colour-vision';
 import {fitOrbitView,fitPlanImage} from './viewport-fit';
@@ -553,6 +553,7 @@ function Scene(input: ViewProps) {
       c.bottom = -v.span / 2;
       c.position.set(v.x, 400, v.z);
       c.up.set(-sin, 0, -cos);
+      latest.current.onPlanFrame?.({x,z,span,angle:rad});
       latest.current.onScale?.(v.span/height);
       const base=latest.current.baseImage??blankDrawing();
       if(base.metersPerPixel){
@@ -918,8 +919,8 @@ function Scene(input: ViewProps) {
                 {gutterPts.length>0&&<Lines points={gutterPts} segments color={canvasStyle.planGutter} opacity={drawing?.45:.62} order={10060}/>}
               </>;
             }
-            const t=p.high*(p.axis==='z'?r.depth:r.width)/2;
-            return <Lines points={p.axis==='z'?[-r.width/2,.04,t,r.width/2,.04,t]:[t,.04,-r.depth/2,t,.04,r.depth/2]} color="#d97706"/>;
+            const highEave=highEaveSegments(r,p).flatMap(([a,b])=>[a.x,.04,a.z,b.x,.04,b.z]);
+            return highEave.length>0?<Lines points={highEave} segments color="#d97706"/>:null;
           })()}</group>)}
         </>
       )}
@@ -939,7 +940,7 @@ function Scene(input: ViewProps) {
             />
           </group>
         );})}
-      {!stress&&props.mode==='top'&&obstacles.filter(o=>o.kind==='keepout').map(o=><group key={o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}><mesh position={[0,.24,0]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[o.width,o.depth]}/><meshBasicMaterial color={planElementColours.keepout.fill} transparent opacity={.20} depthWrite={false} toneMapped={false}/></mesh><Lines points={outline(o.width,o.depth,.25)} color={planElementColours.keepout.edge} opacity={.4}/></group>)}
+      {!stress&&props.mode==='top'&&obstacles.filter(o=>o.kind==='keepout').map(o=><group key={o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}><mesh position={[0,.24,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={o} plane/><meshBasicMaterial color={planElementColours.keepout.fill} transparent opacity={.20} depthWrite={false} toneMapped={false}/></mesh><Lines points={footprintLines(o,.25)} color={planElementColours.keepout.edge} opacity={.4}/></group>)}
       {!stress&&props.mode==='top'&&<group visible={!clean||clean.includeBase}>{props.imageOverlays?.map((item,index)=><OverlayImage key={item.id} item={item} index={index} selected={!!props.editingOverlay&&item.id===props.selectedOverlayId} unit={view.current.span/size.height}/>)}</group>}
       {!stress&&props.mode==='top'&&props.layoutMarker&&<LayoutDirectionMark marker={props.layoutMarker} unit={view.current.span/size.height} tone={props.directionMarkerColor}/>}
       {!clean&&!stress&&props.mode==='top'&&sites.filter(r=>r.carport&&!r.carport.double&&r.markerPitch).map(r=>{const [x,z,bx,bz]=carportColumnEdge(r.width,r.depth,r.markerPitch!),u=view.current.span/size.height,cx=(x+bx)/2,cz=(z+bz)/2,n=Math.hypot(cx,cz)||1,out=u*3;/* just outside the edge, so panels never cover it */return <group key={'column-'+r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><group position={[cx+cx/n*out,0,cz+cz/n*out]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}><PitchStroke length={Math.hypot(bx-x,bz-z)} unit={u} tone={canvasStyle.planColumnEdge} opacity={.68}/></group></group>;})}

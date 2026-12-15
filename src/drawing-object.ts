@@ -8,7 +8,7 @@ import {polygonRect,signedArea} from './polygon';
 /** Stage the footprint in the owning roof's coordinate frame. */
 export function drawingObjectGeometry(roof:RoofDesign,draft:Obstacle,world:Rect):Obstacle{
  if(world.outline){
-  if(!draft.topLayout)throw new Error(tx('附属物仅支持矩形'));
+  if(draft.kind!=='keepout'&&!draft.topLayout)throw new Error(tx('附属物仅支持矩形'));
   const rect=polygonRect(corners(world),world.yaw);
   if(signedArea(rect.outline)<0)rect.outline.reverse();
   world=rect;
@@ -33,7 +33,7 @@ export function drawingObjectView(roof:RoofDesign,base:{width:number;height:numb
 /** Changed element geometry invalidates the roof layout; retain the prior arrays for undo. */
 export function invalidateRoofLayoutForElements(roof:RoofDesign,obstacles:Obstacle[]):RoofDesign{
  return {...roof,obstacles,previous:roof.arrays.length?roof.arrays:roof.previous,
-  arrays:[],layoutSignature:'',layoutMessage:tx('屋面要素已变化，请更新布置')};
+  arrays:[],manualLayout:undefined,layoutSignature:'',layoutMessage:tx('屋面要素已变化，请更新布置')};
 }
 export function appendDrawingObject(roof:RoofDesign,object:Obstacle):RoofDesign{
  return invalidateRoofLayoutForElements(roof,[...roof.obstacles,object]);

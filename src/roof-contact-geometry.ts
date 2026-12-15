@@ -53,9 +53,9 @@ export function contactFacadeCuts(outer:Point[],solids:ContactSolid[],top:number
 export function roofContact(site:SceneSite):RoofContact{
  const pitch=site.pitch;
  if(pitch){
-  if(pitch.kind==='gable'&&(site.outline||pitch.spans)){
+  if(site.outline||pitch.spans){
    const outer=gableOuterLoop(site);
-   const wall=site.wallHeight>0?site.wallHeight:0;
+   const wall=pitch.kind==='gable'&&site.wallHeight>0?site.wallHeight:0;
    const deck=wall>0?insetRoof(outer,.2).inner:outer;
    const surface:Height=p=>roofHeight(site,pitch,p.x,p.z)+pitchSkinOffset;
    const copingHeight=gableCopingHeight(site,pitch,wall);

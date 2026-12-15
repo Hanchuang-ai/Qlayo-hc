@@ -1,6 +1,6 @@
 import {carportPitch,flipCarportSlope} from './roof-direction';
 import {it,expect} from 'vitest';
-import {carportBoundary,carportPortrait,carportLayout,defaultCarport,validCarport,snapCarportEnd,snapCarportLength} from './carport';
+import {carportBoundary,carportPortrait,carportLayout,carportSpan,defaultCarport,resizeCarportBounds,validCarport,snapCarportEnd,snapCarportLength} from './carport';
 import {defaultModule,geometry,detect,footprint,overlaps} from './domain';
 import {carportFromPrevious,newRoof,worldArray} from './roof-project';
 import {parseWorkspace} from './workspace-file';
@@ -16,6 +16,25 @@ it('new carport lengths snap to the selected module pitch and preserve drawing d
  expect(snapCarportLength(length,defaultModule)).toBe(length);
  expect(carportLayout({width:length,depth:12},[],{...options,portrait:false}).count).toBe(35);
  expect(snapCarportEnd(start,start,defaultModule,metersPerPixel)).toBe(start);
+});
+it('reshaping carport bounds snaps length to whole module pitches and locks span width',()=>{
+ const pitch=defaultModule.length+defaultModule.gap;
+ const singleSpan=carportSpan(defaultCarport,defaultModule).totalWidth;
+ // Dragging right edge (index 1) of a horizontal carport (portrait=false) anchors left and snaps width to 6 pitches, locking depth to singleSpan.
+ const r1=resizeCarportBounds(-5*pitch/2,5*pitch/2+pitch*.9,-singleSpan/2,singleSpan/2,1,true,defaultCarport,defaultModule,false);
+ expect(r1.left).toBeCloseTo(-5*pitch/2,10);
+ expect(r1.right-r1.left).toBeCloseTo(6*pitch,10);
+ expect(r1.bottom-r1.top).toBeCloseTo(singleSpan,10);
+ // Dragging top edge (index 0) cannot stretch the fixed carport span width.
+ const r2=resizeCarportBounds(-5*pitch/2,5*pitch/2,-singleSpan/2-3,singleSpan/2,0,true,defaultCarport,defaultModule,false);
+ expect(r2.bottom-r2.top).toBeCloseTo(singleSpan,10);
+ expect(r2.right-r2.left).toBeCloseTo(5*pitch,10);
+ // Legacy portrait=true double carport snaps depth and locks width to doubleSpan.
+ const dbl={...defaultCarport,double:true},doubleSpan=carportSpan(dbl,defaultModule).totalWidth;
+ const r3=resizeCarportBounds(-doubleSpan/2,doubleSpan/2+2,-4*pitch/2,4*pitch/2+pitch*1.1,2,true,dbl,defaultModule,true);
+ expect(r3.top).toBeCloseTo(-4*pitch/2,10);
+ expect(r3.bottom-r3.top).toBeCloseTo(5*pitch,10);
+ expect(r3.right-r3.left).toBeCloseTo(doubleSpan,10);
 });
 it('单排横向固定五块，不补残组',()=>{const r=carportLayout(roof,[],options);expect(r.count).toBe(20);expect(r.arrays.every(a=>a.columns===5)).toBe(true);expect(carportLayout({width:5,depth:10},[],options).count).toBe(20);});
 it('双排左右各五块，V 形中间低、两边高',()=>{

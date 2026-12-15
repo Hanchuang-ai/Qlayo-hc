@@ -15,6 +15,7 @@ function axisSections(roof:Footprint,objects:Obstacle[],turned:boolean,axis:'x'|
  const start=-halfAlong,end=halfAlong,tolerance=1e-6;
  const strips=objects.filter(o=>o.kind==='keepout').flatMap(object=>{
   const points=corners(object).map(p=>turned?{x:p.z,z:-p.x}:p);
+  if(points.length!==4)return [];
   const alongValues=points.map(p=>p[axis]),crossValues=points.map(p=>p[axis==='x'?'z':'x']);
   const lo=Math.min(...alongValues),hi=Math.max(...alongValues);
   const cLo=Math.min(...crossValues),cHi=Math.max(...crossValues);

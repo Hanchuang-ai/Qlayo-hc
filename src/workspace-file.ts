@@ -31,9 +31,10 @@ export function parseWorkspace(text:string):WorkspaceFile {
  if(!Array.isArray(p.roofs)||!p.roofs.length||p.roofs.length>50||new Set(p.roofs.map(r=>r.id)).size!==p.roofs.length)throw new Error(tx('屋面数量或标识无效'));
  for(const r of p.roofs){
   if([r.edgeOverride,r.ridgeEdgeOverride].some(edge=>edge!==undefined&&(!Number.isFinite(edge)||edge<0||edge>20)))throw new Error(tx('单独设置的屋面边距无效'));
+  if(r.manualLayout!==undefined&&typeof r.manualLayout!=='boolean')throw new Error(tx('手动布置状态无效'));
   if(r.shadingOnly!==undefined&&typeof r.shadingOnly!=='boolean')throw new Error(tx('遮挡状态无效'));
   if(r.shadingOnly&&r.carport)throw new Error(tx('车棚不能设为障碍建筑'));
-  if(r.roof?.outline&&(r.carport||(r.pitch&&r.pitch.kind!=='gable')))throw new Error(tx('多段线轮廓仅支持平屋面、双坡屋面、连坡屋面和障碍建筑'));
+  if(r.roof?.outline&&r.carport)throw new Error(tx('多段线轮廓仅支持平屋面、单坡屋面、双坡屋面、连坡屋面和障碍建筑'));
   if(r.northAngle!==undefined&&(!Number.isFinite(r.northAngle)||r.northAngle<0||r.northAngle>=360))throw new Error(tx('北向角度无效'));
   r.northAngle=p.baseImage?.northAngle??r.northAngle;
   if(r.flatHeight!==undefined&&(!Number.isFinite(r.flatHeight)||r.flatHeight<1||r.flatHeight>100))throw new Error(tx('屋面高度无效'));

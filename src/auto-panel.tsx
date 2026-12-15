@@ -18,10 +18,10 @@ type Props={
  ridgeEdge:number;
  onEdge:(value:number)=>void;
  onRidgeEdge:(value:number)=>void;
- onResetEdges?:()=>void;
  limitSettings?:ReactNode;
  extraSettings?:ReactNode;
  revealExtra?:string;
+ onManualLayout?:()=>void;
 };
 
 function Field({icon,label,mode,compact=false,children}:{icon:string;label:string;mode?:ReactNode;compact?:boolean;children:ReactNode}){
@@ -31,7 +31,7 @@ function Field({icon,label,mode,compact=false,children}:{icon:string;label:strin
  </div>;
 }
 
-export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,onResetEdges,limitSettings,extraSettings,revealExtra}:Props){
+export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,limitSettings,extraSettings,revealExtra,onManualLayout}:Props){
  const more=useRef<HTMLDetailsElement>(null);
  useEffect(()=>{if(revealExtra&&more.current)more.current.open=true;},[revealExtra]);
  if(options.carport)return null;
@@ -101,21 +101,32 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
    {options.pitch&&!lightweight&&numeric('rowGap',tx('前后组间距'),'gap-y','m',0,100,.1,options.rowGap??0)}
    {numeric('gap',lightweight?tx('检修通道'):tx('左右间距'),'gap-x','m',0,20,.1,options.gap)}
   </section>
+  {onManualLayout&&<div className="manual-layout-entry">
+   <button type="button" className="layout-limit-action manual-layout-trigger" onClick={onManualLayout}>
+    <Icon name="edit"/>
+    <span>{tx('手动布置')}</span>
+    <Icon name="chevron-right"/>
+   </button>
+  </div>}
   <details className="layout-more-settings" ref={more}>
-   <summary>{tx('更多布置设置')}</summary>
-   {!lightweight&&numeric('tableRows',tx('最大排数'),'layout-connected-rows',tx('排'),1,options.pitch?6:MAX_FLAT_TABLE_ROWS,1,rows)}
-   <NumberProperty icon="layout-perimeter" label={tx('屋面四周间距')} textLabel={tx('屋面四周间距')} min={0} max={20} value={edge} onChange={onEdge}/>
-   {options.pitch&&<NumberProperty icon="layout-ridge" label={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} textLabel={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} min={0} max={20} value={ridgeEdge} onChange={onRidgeEdge}/>}
-   {onResetEdges&&<button type="button" className="layout-setback-reset" onClick={onResetEdges}>{tx('恢复项目默认边距')}</button>}
-   {(options.pitch?.kind==='gable'||!options.pitch&&!lightweight)&&<Field icon="layout-alignment" label={tx('布置对齐')}>
-     <div className="seg-track edge-options" role="group" aria-label={tx('布置对齐')}><button type="button" className="seg-btn" aria-pressed={centered} onClick={()=>{if(!centered)onChange({...options,alignment:'center'});}}>{tx('居中')}</button><button type="button" className="seg-btn" aria-pressed={!centered} onClick={()=>{if(centered)onChange({...options,alignment:'edge'});}}>{tx('靠边')}</button></div>
+   <summary>
+    <span>{tx('更多布置设置')}</span>
+    <Icon name="chevron"/>
+   </summary>
+   <div className="layout-more-body">
+    {!lightweight&&numeric('tableRows',tx('最大排数'),'layout-connected-rows',tx('排'),1,options.pitch?6:MAX_FLAT_TABLE_ROWS,1,rows)}
+    <NumberProperty icon="layout-perimeter" label={tx('屋面四周间距')} textLabel={tx('屋面四周间距')} min={0} max={20} value={edge} onChange={onEdge}/>
+    {options.pitch&&<NumberProperty icon="layout-ridge" label={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} textLabel={options.pitch.kind==='gable'?tx('屋脊间距'):tx('高侧间距')} min={0} max={20} value={ridgeEdge} onChange={onRidgeEdge}/>}
+    {(options.pitch?.kind==='gable'||!options.pitch&&!lightweight)&&<Field icon="layout-alignment" label={tx('布置对齐')}>
+      <div className="seg-track edge-options" role="group" aria-label={tx('布置对齐')}><button type="button" className="seg-btn" aria-pressed={centered} onClick={()=>{if(!centered)onChange({...options,alignment:'center'});}}>{tx('居中')}</button><button type="button" className="seg-btn" aria-pressed={!centered} onClick={()=>{if(centered)onChange({...options,alignment:'edge'});}}>{tx('靠边')}</button></div>
 
-    </Field>}
-   {!options.pitch&&!lightweight&&<>
-    {numeric('frontHeight',tx('组件前沿高度'),'front-height','m',.2,10,.05,options.frontHeight??DEFAULT_FRONT_HEIGHT)}
-    {limitSettings}
-   </>}
-   {extraSettings}
+     </Field>}
+    {!options.pitch&&!lightweight&&numeric('frontHeight',tx('组件前沿高度'),'front-height','m',.2,10,.05,options.frontHeight??DEFAULT_FRONT_HEIGHT)}
+    {((!options.pitch&&!lightweight&&limitSettings)||extraSettings)&&<div className="layout-more-zones">
+     {!options.pitch&&!lightweight&&limitSettings}
+     {extraSettings}
+    </div>}
+   </div>
   </details>
  </fieldset></section>;
 }

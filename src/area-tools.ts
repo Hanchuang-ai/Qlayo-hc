@@ -5,6 +5,15 @@ import {layoutSignatureFor,needsLayoutUpdate,type Edges} from './layout-state';
 import {MAX_PROJECT_PANELS} from './project-limits';
 import {roofRect,toLocal,toWorld,type RoofDesign} from './roof-project';
 import {tx} from './i18n';
+/** Positive input turns clockwise on the plan. All roof-local geometry stays local. */
+export function rotateRoofAtCorner(roof:RoofDesign,index:number,degrees:number):RoofDesign{
+ const pivot=corners(roofRect(roof))[index];
+ if(!pivot||!Number.isFinite(degrees)||degrees%360===0)return roof;
+ const turn=-(degrees%360)*Math.PI/180;
+ const center=toWorld({x:roof.x-pivot.x,z:roof.z-pivot.z},{...pivot,yaw:turn});
+ const yaw=roof.yaw+turn;
+ return {...roof,...center,yaw:Math.atan2(Math.sin(yaw),Math.cos(yaw))};
+}
 export type AlignEdge='left'|'right'|'top'|'bottom'|'middle'|'center'|'angle';
 /** A row of copies: how many new ones, along the item's own width (local x) or length (local z), and the gap between them. */
 export type PatternOptions={count:number;axis:'width'|'depth';gap:number};
@@ -59,6 +68,15 @@ export function patternRoof(roofs:RoofDesign[],id:string,o:PatternOptions,global
  return {roofs:next,created:copies.map(r=>r.id),overlap:overlapsOthers(next,copies.map(r=>r.id))};
 }
 /** Paste an area: the first free spot in a row beside the copied one (1 m gap), or the first spot with an overlap warning. */
+/** Anchor the first roof at the pointer and translate the whole selection together. */
+export function pasteRoofsAt(roofs:RoofDesign[],clips:RoofDesign[],point:Point,edges:Edges){
+ if(!clips.length)throw new Error('Empty roof selection');
+ const delta={x:point.x-clips[0].x,z:point.z-clips[0].z},used=new Set(roofs.map(r=>r.name));
+ const copies=clips.map(r=>copyRoof(r,delta,nextName(r.name,used),edges));
+ const next=[...roofs,...copies],created=copies.map(r=>r.id);
+ checkLimits(next);
+ return {roofs:next,created,overlap:overlapsOthers(next,created)};
+}
 export function pasteRoof(roofs:RoofDesign[],clip:RoofDesign,globalEdge:Edges){
  const used=new Set(roofs.map(r=>r.name)),name=nextName(clip.name,used),step=clip.roof.width+1;
  const at=(k:number)=>copyRoof(clip,toWorld({x:step*k,z:0},{x:0,z:0,yaw:clip.yaw}),name,globalEdge);

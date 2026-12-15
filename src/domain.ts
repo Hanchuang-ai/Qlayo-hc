@@ -99,7 +99,7 @@ export function valid(p: Params) {
     p.tilt <= 60
   );
 }
-export type PVArray = Params & { hostObstacleId?:string; id: string; name: string };
+export type PVArray = Params & { manualGroupId?:string; hostObstacleId?:string; id: string; name: string };
 export type Point = { x: number; z: number };
 export type Rect = Point & { width: number; depth: number; yaw: number; outline?:Point[] };
 export type ArrayGrid = { basis: "roof"|"element"; columns: number; rows: number; rowGap: number };
@@ -274,6 +274,7 @@ export type ViewProps = {
   onScale?:(metersPerPixel:number)=>void;
   showSiteLabels?:boolean;
   onCaptureReady?:(capture:((options?:LayoutImageOptions)=>string)|null)=>void;
+  onPlanFrame?:(frame:{x:number;z:number;span:number;angle:number})=>void;
   onDrawingView?:(v:{x:number;y:number;width:number;height:number;viewportHeight?:number})=>void;
   restoreDrawingView?:{x:number;y:number;width:number;height:number;viewportHeight?:number};
   sites?: SceneSite[];
@@ -511,7 +512,7 @@ export function bindPointer(
       api.zoom(Math.exp(Math.max(-200, Math.min(200, e.deltaY)) * 0.001));
     track(e);
   };
-  const context = (e: MouseEvent) => {e.preventDefault();if(api.measure?.active()){api.measure.finish();return;}if(api.mode()==='top'){const id=api.hit(e.clientX,e.clientY);if(id)api.context?.(id,e.clientX,e.clientY,api.point(e.clientX,e.clientY)??undefined);}};
+  const context = (e: MouseEvent) => {e.preventDefault();if(api.measure?.active()){api.measure.finish();return;}if(api.mode()==='top'){const id=api.hit(e.clientX,e.clientY);api.context?.(id??'',e.clientX,e.clientY,api.point(e.clientX,e.clientY)??undefined);}};
   const doubleClick=(e:MouseEvent)=>{if(api.measure?.active()){api.measure.finish();return;}const id=api.hit(e.clientX,e.clientY);if(id&&!id.startsWith('@p/')&&!id.startsWith('@d/')&&!id.startsWith('@i/')){end();api.edit?.(id);}};
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);

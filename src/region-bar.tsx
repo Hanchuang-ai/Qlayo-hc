@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type KeyboardEvent} from 'react';
 import type {RoofDesign} from './roof-project';
 import {Icon} from './workbench-ui';
 import {tx} from './i18n';
@@ -26,6 +26,26 @@ function regionIcon(r:RoofDesign){
 }
 /** Run a region-menu action and close the menu first. */
 const menuAction=(action:()=>void)=>(e:{currentTarget:Element})=>{e.currentTarget.closest('details')?.removeAttribute('open');action();};
+function handleMenuKeyDown(event:KeyboardEvent<HTMLDetailsElement>){
+ const menu=event.currentTarget;
+ if(!menu.open)return;
+ if(event.key==='Escape'){
+  event.preventDefault();
+  event.stopPropagation();
+  menu.open=false;
+  menu.querySelector<HTMLElement>(':scope > summary')?.focus();
+  return;
+ }
+ if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+ const items=Array.from(menu.querySelectorAll<HTMLElement>(':scope > .region-menu-items button:not(:disabled), :scope > .region-menu-items details > summary')).filter(el=>el.getClientRects().length>0);
+ if(!items.length)return;
+ const index=items.indexOf(document.activeElement as HTMLElement);
+ const next=event.key==='ArrowDown'?(index<0?0:(index+1)%items.length)
+  :event.key==='ArrowUp'?(index<=0?items.length-1:index-1)
+  :event.key==='Home'?0:items.length-1;
+ event.preventDefault();
+ items[next]?.focus();
+}
 
 /** Single-line 45px context header at the top of the sidebar drawer: stays anchored to the working roof context. */
 export function RegionBar(p:Props){
@@ -63,21 +83,14 @@ export function RegionBar(p:Props){
     onBlur={()=>{if(!renameCancelled.current){const next=draft.trim();if(next)p.onRename(next);}renameCancelled.current=false;setRenaming(false);}}
     onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();renameCancelled.current=true;setDraft(active.name);setRenaming(false);}else if(e.key==='Enter')e.currentTarget.blur();}}/>
   ):(
-   p.panel==='layout'&&p.roofs.length>1?<details ref={menuRef} className="region-menu region-switch-menu" onKeyDown={event=>{
-    const menu=event.currentTarget;
-    if(event.key!=='Escape'||!menu.open)return;
-    event.preventDefault();
-    event.stopPropagation();
-    menu.open=false;
-    menu.querySelector('summary')?.focus();
-   }}>
+   p.panel==='layout'&&p.roofs.length>1?<details ref={menuRef} className="region-menu region-switch-menu" onKeyDown={handleMenuKeyDown}>
     <summary className="region-title region-title-switch" title={active.name}><span>{active.name}</span><Icon name="chevron"/></summary>
     <div className="region-menu-items"><div className="region-menu-group"><span>{tx('切换区域')}</span>{p.roofs.map(r=><button key={r.id} aria-current={r.id===active.id?'true':undefined} onClick={menuAction(()=>p.onChoose(r.id))}><Icon name={regionIcon(r)}/><span className="region-switch-name">{r.name}</span>{r.id===active.id&&<Icon name="check"/>}</button>)}</div></div>
    </details>:<span className="region-title" title={active.name}>{active.name}</span>
   )}
 
   {p.panel==='roof'&&p.hasSelection&&<>
-   <details ref={menuRef} className="region-menu region-more">
+   <details ref={menuRef} className="region-menu region-more" onKeyDown={handleMenuKeyDown}>
     <summary className="icon-button" title={tx('区域管理')} aria-label={tx('区域管理')}><Icon name="more"/></summary>
     <div className="region-menu-items">
      <div className="region-menu-group">
@@ -89,7 +102,7 @@ export function RegionBar(p:Props){
        <summary><Icon name={`${currentShape}-roof`}/>{tx('屋面类型')}<Icon name="chevron"/></summary>
        <div>
         {([['flat',tx('平屋面')],['gable',tx('双坡屋面')],['single',tx('单坡屋面')]] as const).map(([kind,label])=>(
-         <button key={kind} disabled={running||currentShape===kind||(kind==='single'&&!!active.roof.outline)} onClick={menuAction(()=>{menuRef.current?.removeAttribute('open');p.onChangeType!(kind);})}>
+         <button key={kind} disabled={running||currentShape===kind} onClick={menuAction(()=>{menuRef.current?.removeAttribute('open');p.onChangeType!(kind);})}>
           <Icon name={`${kind}-roof`}/>{label}{currentShape===kind&&<Icon name="check"/>}
          </button>
         ))}
@@ -114,7 +127,7 @@ export function RegionBar(p:Props){
    <button type="button" className="context-primary-action" aria-busy={p.layoutAction?.busy} disabled={!p.layoutAction||p.layoutAction.disabled} onClick={p.layoutAction?.run}>{p.layoutAction?.busy?tx('布置中…'):p.layoutAction?.stale?tx('更新布置'):tx('布置')}</button>
   </div>}
   {p.panel==='roof'&&<>
-   {!p.hasSelection&&p.canUndoDelete&&<details ref={menuRef} className="region-menu region-more">
+   {!p.hasSelection&&p.canUndoDelete&&<details ref={menuRef} className="region-menu region-more" onKeyDown={handleMenuKeyDown}>
     <summary className="icon-button" title={tx('区域管理')} aria-label={tx('区域管理')}><Icon name="more"/></summary>
     <div className="region-menu-items">
      <button onClick={menuAction(p.onUndoDelete)}><Icon name="reset"/>{tx('撤回删除')}</button>
