@@ -30,9 +30,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-## GeoNames city reference coordinates
+## City reference coordinates
 
-`src/city-presets.json`: 50 Chinese city reference points taken from GeoNames cities15000 (2026-09-30), keeping the geonameId. Cities with the same name were checked by Chinese name and province. Source: https://download.geonames.org/export/dump/ . License CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Coordinates are rounded to 4 decimals and are not project site coordinates.
+`src/city-presets.json` contains 351 city reference points from the supplied city coordinate table. The table identifies Aliyun DataV GeoJSON as the coordinate source. City reference points are approximate and do not represent project sites.
 
 ## Fonts
 

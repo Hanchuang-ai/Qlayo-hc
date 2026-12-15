@@ -19,6 +19,7 @@ type Props={
  /** 3D eye-level view (standing under the canopy). */
  eyeLevel:boolean;onToggleEyeLevel?:()=>void;
  displayOpen:boolean;sunOpen:boolean;
+ showPlanShade:boolean;onTogglePlanShade:()=>void;
  /** Buttons of the loaded modules (e.g. photo match and electrical). */
  tools:ViewportTool[];
  onTop:()=>void;on3d:()=>void;onSelectMode:()=>void;onTogglePan:()=>void;onFit:()=>void;
@@ -64,8 +65,12 @@ export function ViewportTools(p:Props){
   {p.measureCount>0&&<button className="icon-button" data-tooltip={tx('清除测量')} aria-label={tx('清除测量')} disabled={p.drawing} onClick={p.onClearMeasures}><Icon name="eraser"/></button>}
   {(p.onToggleDisplay||(!p.viewOnly&&p.mode==='3d'))&&<span className="tool-divider" aria-hidden="true"/>}
   {p.onToggleDisplay&&<button className={`icon-button ${p.displayOpen?'active':''}`} data-display-trigger data-tooltip={tx('显示设置')} aria-label={tx('显示设置')} aria-expanded={p.displayOpen} disabled={p.drawing} onClick={p.onToggleDisplay}><Icon name="layers"/></button>}
+  {p.mode==='top'&&!p.viewOnly&&<button type="button" className={`icon-button ${p.showPlanShade?'active':''}`}
+   aria-label={tx('阴影区域')} aria-pressed={p.showPlanShade} disabled={p.drawing}
+   data-tooltip={p.showPlanShade?tx('隐藏阴影区域'):tx('显示阴影区域（校核时段参考投影）')} onClick={p.onTogglePlanShade}><Icon name="sun"/></button>}
   {!p.viewOnly&&<>{p.mode==='3d'&&<><button className={`icon-button ${p.sunOpen?'active':''}`} data-display-trigger data-tooltip={tx('日照与阴影')} aria-label={tx('日照与阴影')} aria-expanded={p.sunOpen} disabled={p.drawing} onClick={p.onToggleSun}><Icon name="sun"/></button>
   <span className="tool-divider" aria-hidden="true"/></>}
+  {p.mode==='top'&&p.onToggleDisplay&&p.tools.length>0&&<span className="tool-divider" aria-hidden="true"/>}
   {[...p.tools].sort((a,b)=>Number(!!b.leading)-Number(!!a.leading)).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}</>}
   <span className="tool-divider" aria-hidden="true"/>
   {p.onTogglePreview&&<button className={`icon-button ${p.preview?'active':''}`} data-tooltip={p.preview?tx('退出预览'):tx('预览')} aria-label={p.preview?tx('退出预览'):tx('预览')} aria-pressed={p.preview} disabled={p.running} onClick={p.onTogglePreview}><Icon name="play"/></button>}
@@ -216,7 +221,7 @@ function LayoutImageMenu({mode,viewRotation,disabled,siteId,hasBase,baseVisible,
 
 export function CanvasOverview({total,regionCount}:{total:{count:number;capacity:number};regionCount:number}){
  return <div className="kpi-pill" title={tx('总装机量')+' · '+regionCount+' '+tx('个区域')}>
-   <span className="kpi-dot" aria-hidden="true"/>
+   <span className="kpi-scope">{tx('全项目')}</span>
    <span className="kpi-item"><strong>{total.capacity.toFixed(1)}</strong><span>kWp</span></span>
    <span className="kpi-sep" aria-hidden="true"/>
    <span className="kpi-item"><strong>{total.count}</strong><span>{tx('块')}</span></span>

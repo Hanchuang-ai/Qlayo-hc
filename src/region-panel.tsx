@@ -28,20 +28,32 @@ type Props={
  onUngroupArray:(groupId:string)=>void;
 };
 
-/** Only outline-related fields belong in the inline drawing inspector. */
+function SingleSlopeDirection({onRotate,disabled=false}:{onRotate:()=>void;disabled?:boolean}){
+ return <div className="region-direction-row">
+  <button type="button" className="subtle-action-row" disabled={disabled} onClick={onRotate}>
+   <Icon name="slope-direction"/>
+   <span>{tx('旋转坡向')}</span>
+  </button>
+ </div>;
+}
+
+/** Show the geometry fields for the roof being drawn. */
 function DrawingRegionProperties({creatingRegion,region:r,onChange}:{creatingRegion:boolean;region:RoofDesign;onChange:(patch:Partial<RoofDesign>)=>void}){
  const height=r.carport?.clearance??r.pitch?.eave??r.flatHeight??3.5;
- const shadingBuilding=!!r.shadingOnly&&!r.pitch&&!r.carport;
- const title=r.carport?.canopy?tx('光伏棚轮廓'):r.carport?tx('车棚参数'):shadingBuilding?tx('障碍建筑参数'):tx('屋面参数');
+ const pitch=r.pitch;
+ const single=pitch?.kind==='single';
+ const shadingBuilding=!!r.shadingOnly&&!pitch&&!r.carport;
+ const title=r.carport?.canopy?tx('光伏棚轮廓'):r.carport?tx('车棚参数'):shadingBuilding?tx('障碍建筑参数'):single?tx('单坡屋面'):tx('屋面参数');
  return <section className="region-panel drawing-properties" aria-label={title}>
   <div className="element-heading" data-drawing-anchor="roof"><h2>{title}</h2></div>
   {creatingRegion&&<div className="property-row property-row-text"><Icon name="edit"/><span className="property-spacer">{tx('名称')}</span><input data-1p-ignore="true" aria-label={tx('区域名称')} value={r.name} onChange={event=>onChange({name:event.target.value})}/></div>}
   {creatingRegion&&!r.carport&&!r.shadingOnly&&<div id="roof-dimension-fields"/>}
   {!r.carport?.canopy&&<>
-  <NumberProperty textLabel={tx('高度')} label={r.carport?tx('最低净高 m'):r.pitch?tx('低檐高 m'):shadingBuilding?tx('建筑高度 m'):tx('屋面高度 m')} icon="height" unit="m" min={r.carport?2:1} max={r.carport?10:100} step={0.1} value={height} onChange={value=>onChange(r.carport?{carport:{...r.carport,clearance:value}}:r.pitch?{pitch:{...r.pitch,eave:value}}:{flatHeight:value})}/>
-  {r.pitch?.kind==='gable'&&!r.pitch.spans&&<NumberProperty textLabel={tx('坡度')} label={tx('坡度 %')} icon="slope" unit="%" min={0} max={100} step={0.5} value={r.pitch.percent} onChange={percent=>onChange({pitch:{...r.pitch!,percent}})}/>}
+  <NumberProperty textLabel={single?tx('低侧高度'):tx('高度')} label={r.carport?tx('最低净高 m'):r.pitch?tx('低檐高 m'):shadingBuilding?tx('建筑高度 m'):tx('屋面高度 m')} icon="height" unit="m" min={r.carport?2:1} max={r.carport?10:100} step={0.1} value={height} onChange={value=>onChange(r.carport?{carport:{...r.carport,clearance:value}}:r.pitch?{pitch:{...r.pitch,eave:value}}:{flatHeight:value})}/>
+  {pitch&&!pitch.spans&&<NumberProperty textLabel={tx('坡度')} label={tx('坡度 %')} icon="slope" unit="%" min={0} max={100} step={0.5} value={pitch.percent} onChange={percent=>onChange({pitch:{...pitch,percent}})}/>}
+  {single&&<SingleSlopeDirection onRotate={()=>onChange({pitch:turnPitch(pitch)})}/>}
   {r.carport?<NumberProperty textLabel={tx('倾角')} label={tx('倾角 °')} icon="slope" unit="°" min={0} max={16.6} step={.5} value={Number((Math.atan(r.carport.percent/100)*180/Math.PI).toFixed(2))} onChange={value=>onChange({carport:{...r.carport!,percent:Math.tan(value*Math.PI/180)*100}})}/>
-   :!shadingBuilding&&<NumberProperty textLabel={tx('女儿墙高度')} label={tx('女儿墙高度 m')} hint={r.pitch?.kind==='gable'?tx('相对屋脊的高度，0 表示无女儿墙'):tx('0 表示无女儿墙')} icon="wall" unit="m" min={0} max={5} step={.05} value={r.wallHeight} onChange={wallHeight=>onChange({wallHeight})}/>}
+   :!shadingBuilding&&!single&&<NumberProperty textLabel={tx('女儿墙高度')} label={tx('女儿墙高度 m')} hint={r.pitch?.kind==='gable'?tx('相对屋脊的高度，0 表示无女儿墙'):tx('0 表示无女儿墙')} icon="wall" unit="m" min={0} max={5} step={.05} value={r.wallHeight} onChange={wallHeight=>onChange({wallHeight})}/>}
   </>}
  </section>;
 }
@@ -127,14 +139,7 @@ export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,cre
     </div>
    )}
 
-   {pitch?.kind==='single'&&(
-    <div className="region-direction-row">
-     <button type="button" className="subtle-action-row" disabled={disabled} onClick={()=>onChange({pitch:turnPitch(pitch)})}>
-      <Icon name="slope-direction"/>
-      <span>{tx('旋转坡向')}</span>
-     </button>
-    </div>
-   )}
+   {pitch?.kind==='single'&&<SingleSlopeDirection disabled={disabled} onRotate={()=>onChange({pitch:turnPitch(pitch)})}/>}
 
    {r.carport&&!r.carport.canopy&&!r.carport.double&&(
     <div className="carport-extra-controls">

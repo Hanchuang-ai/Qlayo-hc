@@ -1,5 +1,5 @@
 import {polygonContains,polygonsOverlap} from './polygon';
-import { MAX_PROJECT_PANELS } from './project-limits';
+import { MAX_ARRAY_PANELS } from './project-limits';
 import {tx} from './i18n';
 import {validCanopyPlan,type CanopyPlan} from './canopy-plan';
 export type ModuleSpec = { kind?: "standard"|"lightweight"; width: number; length: number; power: number; gap: number };
@@ -94,12 +94,12 @@ export function valid(p: Params) {
     (p.rowGap === undefined || (Number.isFinite(p.rowGap) && p.rowGap >= 0)) &&
     p.rows > 0 &&
     p.columns > 0 &&
-    p.rows * p.columns <= MAX_PROJECT_PANELS &&
+    p.rows * p.columns <= MAX_ARRAY_PANELS &&
     p.tilt >= 0 &&
     p.tilt <= 60
   );
 }
-export type PVArray = Params & { hostObstacleId?:string; id: string; name: string };
+export type PVArray = Params & { manualGroupId?:string; hostObstacleId?:string; id: string; name: string };
 export type Point = { x: number; z: number };
 export type Rect = Point & { width: number; depth: number; yaw: number; outline?:Point[] };
 export type ArrayGrid = { basis: "roof"|"element"; columns: number; rows: number; rowGap: number };
@@ -195,13 +195,35 @@ export type Issue = {
   ids: string[];
   text: string;
 };
+// Sweep world bounds first. Only the original oriented test decides a conflict.
+function arrayConflicts(rects: Rect[]) {
+  const ordered = rects.map((rect, index) => {
+    const points = corners(rect);
+    const xs = points.map(p => p.x), zs = points.map(p => p.z);
+    return {index, left:Math.min(...xs), right:Math.max(...xs), low:Math.min(...zs), high:Math.max(...zs)};
+  }).sort((a,b) => a.left - b.left);
+  const hits: number[][] = rects.map(() => []);
+  for (let k = 0; k < ordered.length; k++) {
+    const a = ordered[k];
+    for (let n = k + 1; n < ordered.length; n++) {
+      const b = ordered[n];
+      if (b.left > a.right) break;
+      if (a.high < b.low || b.high < a.low) continue;
+      const i = Math.min(a.index,b.index), j = Math.max(a.index,b.index);
+      if (overlaps(rects[i],rects[j])) hits[i].push(j);
+    }
+  }
+  // Preserve the order of messages and selections in the inspector.
+  return hits.map(row => row.sort((a,b) => a-b));
+}
+
 export function detect(
   arrays: PVArray[],
   objects: Obstacle[] = obstacles,
   boundary = roof,
   arrayBoundary?: (array:PVArray)=>import('./polygon').Footprint|undefined,
 ): Issue[] {
-  const rects = arrays.map(footprint),
+  const rects = arrays.map(footprint), conflicts = arrayConflicts(rects),
     issues: Issue[] = [];
   arrays.forEach((a, i) => {
     if (outsideRoof(rects[i], arrayBoundary?.(a)??boundary))
@@ -219,8 +241,7 @@ export function detect(
           text: tx('{0} 与{1}占地重叠',a.name,o.name),
         });
     });
-    for (let j = i + 1; j < arrays.length; j++)
-      if (overlaps(rects[i], rects[j]))
+    for (const j of conflicts[i])
         issues.push({
           kind: "array",
           ids: [a.id, arrays[j].id],
@@ -254,6 +275,7 @@ export type ViewProps = {
   onScale?:(metersPerPixel:number)=>void;
   showSiteLabels?:boolean;
   onCaptureReady?:(capture:((options?:LayoutImageOptions)=>string)|null)=>void;
+  onPlanFrame?:(frame:{x:number;z:number;span:number;angle:number})=>void;
   onDrawingView?:(v:{x:number;y:number;width:number;height:number;viewportHeight?:number})=>void;
   restoreDrawingView?:{x:number;y:number;width:number;height:number;viewportHeight?:number};
   sites?: SceneSite[];
@@ -491,7 +513,7 @@ export function bindPointer(
       api.zoom(Math.exp(Math.max(-200, Math.min(200, e.deltaY)) * 0.001));
     track(e);
   };
-  const context = (e: MouseEvent) => {e.preventDefault();if(api.measure?.active()){api.measure.finish();return;}if(api.mode()==='top'){const id=api.hit(e.clientX,e.clientY);if(id)api.context?.(id,e.clientX,e.clientY,api.point(e.clientX,e.clientY)??undefined);}};
+  const context = (e: MouseEvent) => {e.preventDefault();if(api.measure?.active()){api.measure.finish();return;}if(api.mode()==='top'){const id=api.hit(e.clientX,e.clientY);api.context?.(id??'',e.clientX,e.clientY,api.point(e.clientX,e.clientY)??undefined);}};
   const doubleClick=(e:MouseEvent)=>{if(api.measure?.active()){api.measure.finish();return;}const id=api.hit(e.clientX,e.clientY);if(id&&!id.startsWith('@p/')&&!id.startsWith('@d/')&&!id.startsWith('@i/')){end();api.edit?.(id);}};
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);

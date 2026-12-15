@@ -27,5 +27,5 @@ export function CanvasLegend(){
 }
 const legend:[string,string][]=[
  [tx('屋面轮廓'),'roof'],[tx('当前屋面'),'selected'],[tx('障碍建筑（仅遮挡）'),'shading'],[tx('屋脊 / 高边'),'ridge'],[tx('单排车棚立柱边'),'column'],[tx('光伏组件'),'module'],
- [tx('阴影避让区（女儿墙、障碍物的冬至阴影）'),'shadow'],[tx('附属建筑'),'annex'],[tx('障碍物'),'obstacle'],[tx('禁布区'),'keepout'],[tx('占地冲突'),'conflict'],
+ [tx('阴影区域（校核时段参考投影，非组件遮挡判定）'),'shadow'],[tx('附属建筑'),'annex'],[tx('障碍物'),'obstacle'],[tx('禁布区'),'keepout'],[tx('占地冲突'),'conflict'],
 ];

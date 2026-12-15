@@ -8,7 +8,7 @@ import {Icon} from './workbench-ui';
 import {tx} from './i18n';
 export function shadowNotice(s:SunSettings,roofs:RoofDesign[],edge:Edges=.5,includeNeighbors=false){
  const sources=layoutShadowSources(roofs,includeNeighbors);
- const relevant=roofs.filter(r=>!r.shadingOnly&&((!r.carport&&(!r.pitch||r.wallHeight>0||r.obstacles.some(o=>o.kind!=='keepout')||!!r.pitch.spans?.length))||sources.some(s=>s.id!==r.id&&!s.carport)));
+ const relevant=roofs.filter(r=>!r.shadingOnly&&(!r.manualLayout||r.arrays.some(a=>a.mounting||a.hostObstacleId))&&((!r.carport&&(!r.pitch||r.wallHeight>0||r.obstacles.some(o=>o.kind!=='keepout')||!!r.pitch.spans?.length))||sources.some(s=>s.id!==r.id&&!s.carport)));
  if(!relevant.length)return undefined;
  // A roof with no panels yet has nothing to check, so only a missing location or polar night warns there.
  const window=projectShadowWindow(s),rays=layoutShadowRays({shadowLatitude:s.latitude,shadowWindow:window});

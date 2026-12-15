@@ -4,6 +4,7 @@ import {geographicYaw,type RoofDesign} from './roof-project';
 import {recommendedGap} from './solar';
 import {layoutShadowRays,shadowCheckLabel} from './shadow-check';
 import type {SunSettings} from './sun-position';
+import {Icon} from './workbench-ui';
 import {tx} from './i18n';
 type Props={
  active:RoofDesign;arrays:Params[];sunSettings:SunSettings;issues:{text:string}[];
@@ -19,18 +20,20 @@ const shortSpacing=(a:Params,active:RoofDesign,latitude:number)=>{
 };
 /** One-line layout status at the bottom of the operation panel; the checks open on click. */
 export function LayoutStatus({active,arrays,sunSettings,issues,needsOutline,layoutStale,count,capacity,shadow}:Props){
- const noShadows=ignoresShadows(sunSettings);
+ const noShadows=!!active.manualLayout||ignoresShadows(sunSettings);
+ const stateClass=needsOutline||!count?'idle':layoutStale?'pending':issues.length?'blocked':active.manualLayout?'manual':shadow?'pending':'ok';
  return <details className="result-detail">
-  <summary className={needsOutline||!count?'idle':layoutStale?'pending':issues.length?'blocked':shadow?'pending':'ok'}>
-   <span className="result-status">{needsOutline ? tx('请先标定并圈屋面') : layoutStale ? count ? tx('待更新 · 当前显示旧布置') : active.previous?.length ? tx('待更新布置') : tx('待自动布置') : issues.length ? tx('{0} 项占地冲突',issues.length) : shadow ? shadow.title : tx('无占地冲突')}</span>
-   <span className="result-total" title={tx('当前区域')}>{count} {tx('块 ·')} <strong>{capacity.toFixed(1)} kWp</strong></span>
+  <summary className={stateClass}>
+   <span className="result-status">{needsOutline ? tx('请先标定并圈屋面') : layoutStale ? count ? tx('待更新 · 当前显示旧布置') : active.previous?.length ? tx('待更新布置') : tx('待自动布置') : issues.length ? tx('{0} 项占地冲突',issues.length) : active.manualLayout ? tx('手动布置 · 未校核') : shadow ? shadow.title : tx('无占地冲突')}</span>
+   <Icon name="chevron"/>
+   <span className="result-total" title={tx('当前区域')}><span>{tx('当前区域')}</span> {count} {tx('块 ·')} <strong>{capacity.toFixed(1)} kWp</strong></span>
   </summary>
   <div>
    {shadow&&<p className="spacing-warning">{shadow.title}：{shadow.text}</p>}
    {issues.map((i,index) => <p key={index}>{i.text}</p>)}
    <p>{locationNote(sunSettings)}</p>
    {!noShadows&&<p>{shadowCheckLabel(sunSettings)}</p>}
-   <p>{noShadows?tx('屋面边界、阵列、障碍物实体及禁布区校核；未校核阴影'):tx('屋面边界、阵列、障碍物及阴影禁布区校核')}</p>
+   <p>{active.manualLayout?tx('手动布置不进行布置校核'):noShadows?tx('屋面边界、阵列、障碍物实体及禁布区校核；未校核阴影'):tx('屋面边界、阵列、障碍物及阴影禁布区校核')}</p>
    {!noShadows&&arrays.some(a=>shortSpacing(a,active,sunSettings.latitude)) && <p className="spacing-warning">{tx('部分阵列采用缩短间距，请在三维查看遮挡。')}</p>}
   </div>
  </details>;

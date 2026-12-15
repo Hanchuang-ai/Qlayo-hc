@@ -9,7 +9,7 @@ export function photoRoofHeight(width:number,depth:number,pitch:RoofPitch|undefi
 }
 export function photoRoofVertices(width:number,depth:number,pitch?:RoofPitch,outline?:Footprint['outline']){
  const point=(x:number,z:number)=>[x,photoRoofHeight(width,depth,pitch,x,z),z];
- if(pitch?.kind==='gable'&&(outline||pitch.spans)){
+ if(pitch&&(outline||pitch.spans)){
   return new Float32Array(gableSlopeTriangles({width,depth,outline},pitch).flatMap(({triangle:[a,b,c]})=>
    (cross(a,b,c)>0?[a,c,b]:[a,b,c]).flatMap(p=>point(p.x,p.z))));
  }

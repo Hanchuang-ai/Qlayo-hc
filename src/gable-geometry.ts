@@ -50,6 +50,10 @@ export function gableSlopeTriangles(roof:Footprint,pitch:RoofPitch,insetParapet=
  const result:GableSlopeTriangle[]=[];
  for(const face of faces){
   const tri:[Point,Point,Point]=[deck[face[0]],deck[face[1]],deck[face[2]]];
+  if(pitch.kind==='single'){
+   result.push({triangle:tri,spanIndex:0,side:pitch.high===1?-1:1,percent:pitch.percent});
+   continue;
+  }
   spans.forEach((span,spanIndex)=>{
    const mid=(span.start+span.end)/2;
    const halves:[number,number,-1|1][]=[[span.start,mid,-1],[mid,span.end,1]];
@@ -101,6 +105,7 @@ export function gablePlanLines(roof:Footprint,pitch:RoofPitch){
  const spans=gableSpans(roof,pitch);
  const ridges:[Point,Point][]=[];
  const gutters:[Point,Point][]=[];
+ if(pitch.kind==='single')return {ridges,gutters};
  spans.forEach((span,i)=>{
   const mid=(span.start+span.end)/2;
   ridges.push(...clipLineToPolygon(outer,pitch.axis,mid));
@@ -121,6 +126,7 @@ export function gablePlanLines(roof:Footprint,pitch:RoofPitch){
 }
 
 function gableBreakpoints(roof:Footprint,pitch:RoofPitch){
+ if(pitch.kind==='single')return [];
  const values:number[]=[];
  for(const s of gableSpans(roof,pitch)){
   values.push(s.start,(s.start+s.end)/2,s.end);

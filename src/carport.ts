@@ -61,4 +61,31 @@ export function carportBoundary(roof:{width:number;depth:number},carport:Carport
  return carport&&!carport.canopy ? {...roof,...(portrait?{width:Infinity}:{depth:Infinity})} : roof;
 }
 
+/** Constrain carport outline dragging to whole module pitches along length and fixed module span across width. */
+export function resizeCarportBounds(
+ left:number,right:number,top:number,bottom:number,
+ index:number,edge:boolean,
+ carport:CarportOptions,module:ModuleSpec,portrait:boolean
+){
+ const span=carportSpan(carport,module).totalWidth;
+ if(portrait){
+  const dragTop=edge?index===0:index===0||index===1;
+  const dragBottom=edge?index===2:index===2||index===3;
+  const length=snapCarportLength(bottom-top,module);
+  if(dragTop&&!dragBottom)top=bottom-length;
+  else if(dragBottom&&!dragTop)bottom=top+length;
+  else{const mid=(top+bottom)/2;top=mid-length/2;bottom=mid+length/2;}
+  left=-span/2;right=span/2;
+ }else{
+  const dragLeft=edge?index===3:index===0||index===3;
+  const dragRight=edge?index===1:index===1||index===2;
+  const length=snapCarportLength(right-left,module);
+  if(dragLeft&&!dragRight)left=right-length;
+  else if(dragRight&&!dragLeft)right=left+length;
+  else{const mid=(left+right)/2;left=mid-length/2;right=mid+length/2;}
+  top=-span/2;bottom=span/2;
+ }
+ return {left,right,top,bottom};
+}
+
 export const carportPortrait=(area:{width:number;depth:number})=>area.depth>=area.width;

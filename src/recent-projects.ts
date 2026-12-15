@@ -6,7 +6,7 @@ import type {WorkspaceFile} from './workspace-file';
 import {tx} from './i18n';
 
 /** Auto-saved projects. Logged in to the Qlayo server: saved on the server (server/projects.mjs), all of the user's projects.
- * Without login (Vite dev): this browser's IndexedDB, small summaries for the home page list and full project text in a second store, newest 8 kept. */
+ * Without login (Vite dev): this browser's IndexedDB, small summaries for the home page list and full project text in a second store, newest 8 shown initially. */
 export type RecentProject={id:string;name:string;address:string;capacity:number;regions:number;updatedAt:number;fileName?:string;filePath?:string;planThumbnail?:string};
 export const recentLimit=8;
 const dbName='pvlane',summaries='recent',files='recent-files',currentKey='pvlane.current-project';
@@ -31,10 +31,9 @@ function savedSummary(id:string,p:WorkspaceFile,fileName?:string):RecentProject{
  }
  return summary;
 }
-/** Newest first; everything after the first `limit` is to be removed. */
-export function splitRecent(items:RecentProject[],limit=recentLimit){
- const sorted=[...items].sort((a,b)=>b.updatedAt-a.updatedAt);
- return {keep:sorted.slice(0,limit),drop:sorted.slice(limit)};
+/** A display limit only. Never use this list to decide what to delete. */
+export function visibleProjects(items:RecentProject[],expanded:boolean){
+ return expanded?items:items.slice(0,recentLimit);
 }
 /** "14:20" for today, "10月6日" this year, "2025年10月6日" before. */
 export function formatSavedTime(t:number,now=Date.now()){
@@ -69,11 +68,11 @@ export async function listRecent():Promise<RecentProject[]>{
  if(await savedOnServer())items=await api<RecentProject[]>('/api/projects');
  else{
   const store=(await db()).transaction(summaries).objectStore(summaries);
-  items=splitRecent(await result(store.getAll() as IDBRequest<RecentProject[]>)).keep;
+  items=(await result(store.getAll() as IDBRequest<RecentProject[]>)).sort((a,b)=>b.updatedAt-a.updatedAt);
  }
  return items.map(item=>({...item,name:resolveProjectName(item.name,item.fileName)}));
 }
-/** Save (or update) one project and drop the oldest beyond the limit. */
+/** Save (or update) one project without evicting other local drafts. */
 export async function saveRecent(id:string,p:WorkspaceFile,fileName?:string,filePath?:string){
  if(await savedOnServer()){
   const project=JSON.stringify(p),key=`${fileName??''}\n${project}`;
@@ -83,11 +82,10 @@ export async function saveRecent(id:string,p:WorkspaceFile,fileName?:string,file
   await api(`/api/projects/${encodeURIComponent(id)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body,keepalive:body.length<60000});
   lastSaved.set(id,key);return;
  }
- const text=JSON.stringify(p),d=await db(),old=await result(d.transaction(summaries).objectStore(summaries).getAll() as IDBRequest<RecentProject[]>);
- const item={...savedSummary(id,p,fileName),filePath},{drop}=splitRecent([...old.filter(o=>o.id!==id),item]);
+ const text=JSON.stringify(p),d=await db();
+ const item={...savedSummary(id,p,fileName),filePath};
  const t=d.transaction([summaries,files],'readwrite');
  t.objectStore(summaries).put(item);t.objectStore(files).put(text,id);
- for(const o of drop){t.objectStore(summaries).delete(o.id);t.objectStore(files).delete(o.id);}
  await done(t);
 }
 export async function readRecent(id:string):Promise<{summary:RecentProject;text:string}|undefined>{

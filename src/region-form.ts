@@ -22,7 +22,7 @@ export function initialRegionForm(region:RoofDesign,form:RegionForm):RoofDesign{
 
 export function applyRegionForm(region:RoofDesign,form:RegionForm,{creating=false}:{creating?:boolean}={}):RoofDesign{
  if(form!=='flat'&&region.canopyZones?.length)throw new Error(tx('请先删除屋面上的光伏棚，再更改屋面类型'));
- if(region.roof.outline&&(form==='single'||form==='single-carport'||form==='double-carport'||form==='solar-canopy'))throw new Error(tx('多段线轮廓仅支持平屋面、双坡屋面、连坡屋面和障碍建筑'));
+ if(region.roof.outline&&(form==='single-carport'||form==='double-carport'||form==='solar-canopy'))throw new Error(tx('多段线轮廓仅支持平屋面、单坡屋面、双坡屋面、连坡屋面和障碍建筑'));
  if(form==='solar-canopy')return {...region,shadingOnly:undefined,pitch:undefined,carport:structuredClone(defaultSolarCanopy),wallHeight:0,
   moduleSpec:region.moduleSpec.kind==='lightweight'?{...defaultModule}:region.moduleSpec,
   layoutOptions:{...region.layoutOptions,layoutArea:undefined,layoutAreas:undefined,layoutAreaEnabled:undefined}};

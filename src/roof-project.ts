@@ -18,6 +18,7 @@ export type RoofDesign = {
   id:string; name:string; x:number; z:number; yaw:number;
   roof:import("./polygon").Footprint; moduleId?:string; useProjectDefaultModule?:boolean; moduleSpec:ModuleSpec; layoutOptions:LayoutOptions;
   wallHeight:number; obstacles:Obstacle[]; arrays:PVArray[];
+  manualLayout?:boolean;
   layoutSignature:string; layoutMessage:string; previous:PVArray[]|null;
 };
 export const newRoof = (name=tx('屋面 1')):RoofDesign => ({id:newId(),name,x:0,z:0,yaw:0,roof:{...defaultRoof},moduleId:standardModuleId,moduleSpec:{...defaultModule},layoutOptions:{portrait:true,tilt:20,edge:.5,gap:1,maxColumns:18,tableRows:1,spacingMode:'solar',rowGap:0},flatHeight:20,wallHeight:1.2,obstacles:[],arrays:[],layoutSignature:'',layoutMessage:'',previous:null});

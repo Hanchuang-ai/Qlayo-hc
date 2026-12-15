@@ -1,5 +1,6 @@
 import {overlaps} from './domain';
 import {layoutAreaIssues} from './layout-area';
+import {manualRoofArray} from './manual-layout';
 import {geographicYaw,roofRect} from './roof-project';
 import {layoutShadowSources,neighborShadowCasters} from './neighbor-shadows';
 import {createPanelOcclusion} from './panel-occlusion';
@@ -12,12 +13,13 @@ export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborSha
  const sources=layoutShadowSources(roofs,includeNeighborShadows);
  return roofs.filter(r=>{
   if(r.shadingOnly)return false;
-  if(!r.arrays.length||layoutAreaIssues(r.arrays,r.layoutOptions).length||needsLayoutUpdate(r,edge,sources)||roofPlacementIssues(r).length||roofs.some(other=>other.id!==r.id&&overlaps(roofRect(r),roofRect(other))))return true;
-  if(r.layoutOptions.shadowIgnored)return false;
+  const checked=r.manualLayout?r.arrays.filter(a=>!manualRoofArray(a)):r.arrays;
+  if(!r.arrays.length||layoutAreaIssues(checked,r.layoutOptions).length||needsLayoutUpdate(r,edge,sources)||roofPlacementIssues(r).length||roofs.some(other=>other.id!==r.id&&overlaps(roofRect(r),roofRect(other))))return true;
+  if(r.layoutOptions.shadowIgnored||!checked.length)return false;
   const rays=layoutShadowRays(r.layoutOptions);
-  if(r.layoutOptions.shadowWindow)return !rays.length||r.arrays.some(createRoofOcclusion(r,rays,sources).blocked);
+  if(r.layoutOptions.shadowWindow)return !rays.length||checked.some(createRoofOcclusion(r,rays,sources).blocked);
   if(!sources.length)return false;
   const neighbors=neighborShadowCasters(r,sources);
-  return neighbors.length>0&&r.arrays.some(createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,neighbors).blocked);
+  return neighbors.length>0&&checked.some(createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,neighbors).blocked);
  }).map(r=>r.name);
 }

@@ -1,5 +1,5 @@
 import {expect,test} from 'vitest';
-import {createOrUpdateObstacleArrayGroup,alignRoof,pasteObstacle,pasteObstaclesAt,pasteRoof,patternObstacle,patternRoof} from './area-tools';
+import {rotateRoofAtCorner,createOrUpdateObstacleArrayGroup,alignRoof,pasteObstacle,pasteObstaclesAt,pasteRoofsAt,pasteRoof,patternObstacle,patternRoof} from './area-tools';
 import {corners,type Obstacle} from './domain';
 import {layoutSignatureFor,needsLayoutUpdate} from './layout-state';
 import {newRoof,roofRect,type RoofDesign} from './roof-project';
@@ -91,4 +91,31 @@ test('anchors a pasted group at the cursor and rejects the whole group if it doe
  expect(pasted.map(({x,z})=>({x,z}))).toEqual([{x:-4,z:2},{x:-1,z:3}]);
  expect(pasteObstaclesAt({...r,obstacles:[b]},[a,b],{x:0,z:0})).toBeNull();
  expect(pasteObstaclesAt(r,[a,b],{x:r.roof.width/2-1,z:0})).toBeNull();
+});
+
+test('pointer paste preserves relative placement and rotated roofs',()=>{
+ const a=area('A',12,3,10,20,-.17),b=area('B',42,8,12,22,.4);
+ const r=pasteRoofsAt([a,b],[a,b],{x:100,z:-12},.5);
+ expect(r.roofs[2]).toMatchObject({x:100,z:-12,yaw:a.yaw});
+ expect(r.roofs[3]).toMatchObject({x:130,z:-7,yaw:b.yaw});
+ expect(r.created).toEqual(r.roofs.slice(2).map(o=>o.id));
+ expect(r.overlap).toBe(false);
+ expect(pasteRoofsAt([a],[a],a,.5).overlap).toBe(true);
+});
+
+test('corner rotation preserves the selected world pivot and attached local geometry',()=>{
+ const roof=area('A',9,-45,75.617,129.564,-.1705);
+ roof.obstacles=[box('strip',0,0,'keepout')];
+ for(const r of [roof,{...roof,roof:{...roof.roof,outline:[{x:-5,z:-3},{x:7,z:2},{x:1,z:8}]}}]){
+  corners(roofRect(r)).forEach((p,i)=>{
+   for(const angle of [90,-90,180,12.75]){
+    const next=rotateRoofAtCorner(r,i,angle),fixed=corners(roofRect(next))[i];
+    expect(fixed.x).toBeCloseTo(p.x,9);expect(fixed.z).toBeCloseTo(p.z,9);
+    expect(next.obstacles).toBe(r.obstacles);expect(next.arrays).toBe(r.arrays);
+    expect(rotateRoofAtCorner(next,i,-angle).x).toBeCloseTo(r.x,9);
+   }
+  });
+ }
+ const turn=rotateRoofAtCorner(area('B',0,0,10,20),0,90);
+ expect(turn.x).toBeCloseTo(-15);expect(turn.z).toBeCloseTo(-5);
 });

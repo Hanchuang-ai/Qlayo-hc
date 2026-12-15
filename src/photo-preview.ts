@@ -86,7 +86,7 @@ function siteSetup(m:PhotoView,roofs:RoofDesign[],options:PhotoRenderOptions,nor
    }else{
     const top=r.pitch?r.pitch.eave-3.5:(r.flatHeight??3.5)-3.5;
     // Keep the walls for depth occlusion. The actual roof is the receiver.
-    if(r.pitch?.kind==='gable'&&(r.pitch.spans||r.roof.outline)){
+    if(r.pitch&&(r.pitch.spans||r.roof.outline)){
      const walls=new T.BufferGeometry();
      walls.setAttribute('position',new T.Float32BufferAttribute(gableCustomShell(r.roof,r.pitch,0).walls,3));
      walls.computeVertexNormals();

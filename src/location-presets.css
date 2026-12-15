@@ -1,3 +1,5 @@
+.location-choice .city-filter{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--pv-border);border-radius:5px;margin:8px 0}
+.city-reference small{color:var(--pv-text-secondary)}
 .location-choice{margin:12px 0;font-size:13px;line-height:1.6;min-width:0}
 .location-choice .settings-note{margin:8px 0;color:var(--pv-text-secondary,#68756e)}
 .location-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}

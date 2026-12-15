@@ -20,6 +20,8 @@ import { corners, geometry, initial, overlaps, defaultModule, DEFAULT_FRONT_HEIG
 
 export type LayoutOptions = LayoutAreaOptions&{
   removeIsolated?:boolean;
+  alignEnds?:boolean;
+  excludeDetachedSingles?:boolean;
   shadowLatitude?:number;
   shadowWindow?:ShadowWindow;
   shadowIgnored?:boolean;
@@ -173,8 +175,10 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
           chosenZ=keepOppositeEnd?z+g.depth/2-halfDepth:z-g.depth/2+halfDepth;
           chosenHeightOffset=keepOppositeEnd?0:tableHeightOffset(chosen);
           if(fits(x,chosenZ,chosen,chosenHeightOffset))break;
+          // A blocked low row removes the whole column. Never fill into shade.
+          if(options.alignEnds){chosen=0;break;}
         }
-        hasPartialColumns ||= bandRows>1&&chosen<bandRows;
+        hasPartialColumns ||= !options.alignEnds&&bandRows>1&&chosen<bandRows;
         let full=false;
         if(!chosen)flush();
         else{
@@ -194,7 +198,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
     return {arrays,count,capped:false,hasPartialColumns,leadingDistance};
   };
   const score=(candidate:ReturnType<typeof scan>)=>{
-   const arrays=options.removeIsolated?removeIsolatedPanels(candidate.arrays):candidate.arrays;
+   const arrays=options.removeIsolated||options.excludeDetachedSingles?removeIsolatedPanels(candidate.arrays,options.excludeDetachedSingles):candidate.arrays;
    const panels=(a:PVArray)=>a.rows*a.columns;
    return {
     packing:[
@@ -238,6 +242,11 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
    // A shortened run keeps the same end throughout any candidate.
    tryCandidate(scan(1,0,false,true),true);
    tryCandidate(scan(-1,0,false,true),true);
+   if(angledEdges){
+    // Try the far end of bands measured from the bottom as well.
+    tryCandidate(scan(1,0,true,true),true);
+    tryCandidate(scan(-1,0,true,true),true);
+   }
   }
   const arrays=options.alignment==='center'?centerLayout(best.arrays,roof,options.edge,obstacles,[],areas,occlusion.blocked):best.arrays;
   return {arrays,count:best.count,capped:best.capped,rowGap,...spacing};
@@ -249,7 +258,7 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
  if(activeLayoutAreas(options).length&&(options.pitch||options.carport||options.module?.kind==='lightweight'))throw new Error(tx('限定布置区域目前用于平屋面标准组件，请先关闭区域限制'));
  if(options.shadowIgnored)throw new Error(tx('必须填写项目地点或经纬度，阴影校核不能跳过'));
  for(const o of obstacles)if(o.topLayout&&(!Number.isFinite(o.topLayout.tilt)||o.topLayout.tilt<0||o.topLayout.tilt>60||!Number.isFinite(o.topLayout.edge)||o.topLayout.edge<0||o.topLayout.edge>20||!Number.isFinite(annexParapetHeight(o.topLayout))||annexParapetHeight(o.topLayout)<0||annexParapetHeight(o.topLayout)>5))throw new Error(tx("附属建筑顶部参数无效"));
- if(roof.outline&&(options.carport||(options.pitch&&options.pitch.kind!=='gable')))throw new Error(tx("多段线轮廓仅支持平屋面、双坡屋面、连坡屋面和障碍建筑"));
+ if(roof.outline&&options.carport)throw new Error(tx("多段线轮廓仅支持平屋面、单坡屋面、双坡屋面、连坡屋面和障碍建筑"));
  if(options.shadowLatitude!==undefined&&(!Number.isFinite(options.shadowLatitude)||Math.abs(options.shadowLatitude)>90))throw new Error(tx('阴影校核纬度无效'));
  if(!layoutShadowRays(options).length)throw new Error(options.shadowWindow?tx('选定校核时段没有有效日照，请调整阴影校核设置'):tx('所在地冬至没有有效日照，需另定校核时段；当前自动校核不适用'));
  const result=baseAutoLayout(roof,obstacles,options,neighbors);if(options.carport)return result;
@@ -270,7 +279,7 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
   for(const a of upper.arrays)arrays.push({...a,id:`top-${host.id}-${a.id}`,name:tx('{0} 顶部 {1}',host.name,a.name),hostObstacleId:host.id,x:host.x+a.x*c+a.z*s,z:host.z-a.x*s+a.z*c,azimuth:a.azimuth-host.yaw*180/Math.PI,elevation:ctx.height+(a.elevation??0),...(a.surface?{surface:{...a.surface,height:a.surface.height+ctx.height}}:{})});
   count+=upper.count;capped=capped||!!upper.capped;
  }
- if(!options.removeIsolated)return {...result,arrays,count,capped};
- const retained=removeIsolatedPanels(arrays);
+ if(!options.removeIsolated&&!options.excludeDetachedSingles)return {...result,arrays,count,capped};
+ const retained=removeIsolatedPanels(arrays,options.excludeDetachedSingles);
  return {...result,arrays:retained,count:retained.reduce((sum,array)=>sum+array.rows*array.columns,0),capped};
 }

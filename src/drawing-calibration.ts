@@ -30,7 +30,7 @@ export function recalibrateDrawing(project:ProjectDocument,base:BaseImage):Proje
    layoutOptions:rescaleLayoutArea(roof.layoutOptions,ratio),
    ...(roof.canopyZones?.length?{canopyZones:roof.canopyZones.map(zone=>({...zone,outline:zone.outline.map(scalePoint)}))}:{}),
    obstacles:roof.obstacles.map(object=>({...object,...scalePoint(object),width:object.width*ratio,depth:object.depth*ratio,outline:object.outline?.map(scalePoint)})),
-   arrays:[],previous:null,layoutSignature:'',
+   arrays:[],manualLayout:undefined,previous:null,layoutSignature:'',
   };
  });
  if(changed&&project.hasRegions&&roofs.some(roof=>!validRoofSize(roof.roof)))throw new Error(tx('标定后屋面尺寸超出 2–500m，请核对实际长度'));
