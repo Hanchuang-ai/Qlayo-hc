@@ -2,7 +2,7 @@ import {registerProjectExtension} from './project-extras';
 import {MAX_FLAT_TABLE_ROWS} from './project-limits';
 import type {RoofDesign} from './roof-project';
 
-export const initialLayoutDefaults={tableRows:1,maxColumns:18,tilt:20,gap:1};
+export const initialLayoutDefaults={tableRows:2,maxColumns:18,tilt:20,gap:.6};
 export type ProjectLayoutDefaults=typeof initialLayoutDefaults & {
  alignEnds?:boolean;
  excludeDetachedSingles?:boolean;

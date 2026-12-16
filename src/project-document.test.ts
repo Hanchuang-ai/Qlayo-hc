@@ -23,7 +23,7 @@ it('drops layout undo data when saving',()=>{
 it('fills in defaults for fields that older project files do not have',()=>{
  const r=newRoof();
  const d=documentFromWorkspace({version:3,name:'旧项目',roofs:[r],activeId:r.id,solarHour:11,backgroundColor:'#fff',groundColor:'#000'});
- expect(d).toMatchObject({address:'',hasRegions:true,globalEdge:.5,globalRidgeEdge:.5,imageOverlays:[]});
+ expect(d).toMatchObject({address:'',hasRegions:true,globalEdge:.6,globalRidgeEdge:.6,imageOverlays:[]});
  expect(documentFromWorkspace({version:3,name:'旧项目',roofs:[r],activeId:r.id,solarHour:11,backgroundColor:'#fff',groundColor:'#000',globalEdge:.8}).globalRidgeEdge).toBe(.8);
  expect(()=>parseWorkspace(JSON.stringify({...workspaceFromDocument(blankDocument(library())),globalRidgeEdge:-1}))).toThrow();
  expect(d.moduleCatalog).toEqual(defaultModuleCatalog());

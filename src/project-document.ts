@@ -33,12 +33,12 @@ export function blankDocument(library:SavedModuleLibrary):ProjectDocument{
  const item=library.items.find(i=>i.id===library.defaultId)!;
  const r={...newRoof(),moduleId:item.id,moduleSpec:{...item.spec}};
  const moduleCatalog=library.items[0]===item?library.items:[item,...library.items.filter(i=>i.id!==item.id)];
- return {name:tx('未命名项目'),address:'',roofs:[r],activeId:r.id,hasRegions:false,globalEdge:.5,globalRidgeEdge:.5,sunSettings:defaultSunSettings(),moduleCatalog,
+ return {name:tx('未命名项目'),address:'',roofs:[r],activeId:r.id,hasRegions:false,globalEdge:.6,globalRidgeEdge:.6,sunSettings:defaultSunSettings(),moduleCatalog,
   baseImage:undefined,imageOverlays:[],solarHour:9,backgroundColor,groundColor,viewRotation:0,annexHeight:defaultAnnexHeight,...blankExtras()};
 }
 /** Fill in defaults for fields that older project files do not have. */
 export function documentFromWorkspace(p:WorkspaceFile):ProjectDocument{
- return {name:p.name,address:p.address??'',roofs:p.roofs,activeId:p.activeId,hasRegions:p.hasRegions??true,globalEdge:p.globalEdge??.5,globalRidgeEdge:p.globalRidgeEdge??p.globalEdge??.5,
+ return {name:p.name,address:p.address??'',roofs:p.roofs,activeId:p.activeId,hasRegions:p.hasRegions??true,globalEdge:p.globalEdge??.6,globalRidgeEdge:p.globalRidgeEdge??p.globalEdge??.6,
   sunSettings:restoreProjectLocation(p.sunSettings,p.address),moduleCatalog:p.moduleCatalog??defaultModuleCatalog(),
   baseImage:p.baseImage,imageOverlays:p.imageOverlays??[],
   solarHour:p.solarHour,
@@ -60,7 +60,7 @@ export function useProjectDocument(initialCatalog:()=>ModuleCatalogItem[]){
  const [projectName,setProjectName]=useState(tx('未命名项目'));
  const [projectAddress,setProjectAddress]=useState('');
  const [hasSelection,setHasSelection]=useState(false);
- const [globalEdge,setGlobalEdge]=useState(.5),[globalRidgeEdge,setGlobalRidgeEdge]=useState(.5);
+ const [globalEdge,setGlobalEdge]=useState(.6),[globalRidgeEdge,setGlobalRidgeEdge]=useState(.6);
  const [sunSettings,setSunSettings]=useState(defaultSunSettings);
  const [moduleCatalog,setModuleCatalog]=useState<ModuleCatalogItem[]>(initialCatalog);
  const [baseImage,setBaseImage]=useState<BaseImage>();

@@ -234,7 +234,7 @@ function App() {
   const [collapsed, setCollapsed] = useState(false);
   // Phones: start with the panel folded so the drawing is visible; tapping a roof opens it.
   useEffect(() => { if (viewOnly) {setCollapsed(true);setOverlayOpen(false);} }, [viewOnly]);
-  const [showShadows, setShowShadows] = useState(true);
+  const [showShadows, setShowShadows] = useState(false);
   const [sunPreviewTime,setSunPreviewTime]=useState<string|null>(null);
   const [showWinterCheck,setShowWinterCheck]=useState(false);
   const {latitude,longitude,utcOffset,timeZone,shadowCheck}=sunSettings;
@@ -394,7 +394,7 @@ function App() {
     return applyGlobalLayoutSwitches(bindModule({...r,useProjectDefaultModule:true,moduleId:item?.id,moduleSpec:item?.spec??r.moduleSpec,layoutOptions:{
       portrait:true,maxColumns:defaults.maxColumns,tilt:defaults.tilt,gap:defaults.gap,
       tableRows:r.pitch?Math.min(defaults.tableRows,6):defaults.tableRows,
-      edge:globalEdge,spacingMode:'solar',rowGap:0,direction:0,azimuth:r.pitch||r.carport?undefined:180
+      edge:globalEdge,spacingMode:'solar',rowGap:.6,direction:0,azimuth:r.pitch||r.carport?undefined:180
     }}),projectDocument.layoutDefaults);
   }
   const removeActiveRoof=()=>{
@@ -787,7 +787,7 @@ function App() {
     saveTarget.current={};setProjectFile({});projectId.current=undefined;
     setHistoryEpoch(n=>n+1);loadDocument(blankDocument(readModuleLibrary()));setAddonOpen(null);setOverlayOpen(false);setSelectedOverlay(null);setPatternAt(null);setCanvasMenu(null);drawingView.current=undefined;setRestoredDrawingView(undefined);setDeletedRoof(undefined);
     setSelected(null);setSelectedObstacle(null);setActiveSelected(true);setSettingsTab(null);setImageOpen(false);setFileMessage('');
-    setShowShadows(true);
+    setShowShadows(false);
     setStress(false);setRun(0);setProgress('');setReport(null);setMode('top');setPanel('roof');setCollapsed(false);setReset(n=>n+1);setNewProjectOpen(false);setEntry('new');
   };
   const saveTarget=useRef<WorkspaceSaveTarget>({});

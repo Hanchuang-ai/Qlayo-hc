@@ -10,7 +10,7 @@ import {recommendedGap} from './solar';
 it('四个朝向的布置、间距、报告法线和画布箭头一致',()=>{
  const r={...newRoof(),yaw:.3};
  for(let direction=0;direction<4;direction++){
- const options={...r.layoutOptions,direction,tilt:20,wallHeight:0,module:{...defaultModule,kind:'standard' as const},roofYaw:r.yaw};
+ const options={...r.layoutOptions,direction,tilt:20,wallHeight:0,tableRows:1,module:{...defaultModule,kind:'standard' as const},roofYaw:r.yaw};
  const result=autoLayout(r.roof,[],options);expect(result.count).toBeGreaterThan(0);expect(detect(result.arrays,[],r.roof)).toEqual([]);
  const expected=((180+90*direction-r.yaw*180/Math.PI)%360+360)%360;
  for(const a of result.arrays)expect(panelOrientation(worldArray(a,r)).azimuth).toBeCloseTo(expected);
@@ -32,7 +32,7 @@ it('斜边布置跟随实际多边形边，地理朝向独立于屋面旋转',()
  const outline=[{x:-18,z:-11},{x:18,z:-6},{x:18,z:11},{x:-18,z:11}];
  const roof={width:36,depth:22,outline};
  const r={...newRoof(),x:3,z:4,yaw:.3,northAngle:15,roof};
- const base={...r.layoutOptions,tilt:20,wallHeight:0,roofYaw:geographicYaw(r)};
+ const base={...r.layoutOptions,tilt:20,wallHeight:0,tableRows:1,roofYaw:geographicYaw(r)};
  const bearing=Math.atan2(5,36)*180/Math.PI;
  expect(roofEdgeAzimuth(roof,0)).toBeCloseTo(bearing);
  expect(roofEdgeAzimuth({...roof,outline:[outline[1],outline[0],outline[3],outline[2]]},0)).toBeCloseTo(bearing);

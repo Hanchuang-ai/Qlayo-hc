@@ -257,7 +257,7 @@ export type Mode = "top" | "3d";
 export type LayoutImageScope='fit'|'screen'|'site';
 export type LayoutImageOrientation='north'|'current';
 export type LayoutImageOptions={scope:LayoutImageScope;siteId?:string;includeBase:boolean;includeLabels:boolean;includeGrid:boolean;orientation?:LayoutImageOrientation};
-export type SceneSite = Rect & {shadingOnly?:boolean;layoutAreas?:{index:number;outline:Point[];selected:boolean}[];canopyZones?:{id:string;number:number;outline:Point[];selected:boolean}[];markerPitch?:import("./pitched-roof").RoofPitch;id:string;name:string;planNumber?:number;/** Installed kWp, shown in the roof's 2D tag. */capacity?:number;wallHeight:number;flatHeight?:number; carport?:import("./carport").CarportOptions; pitch?:import("./pitched-roof").RoofPitch};
+export type SceneSite = Rect & {shadingOnly?:boolean;layoutAreas?:{index:number;outline:Point[];selected:boolean}[];canopyZones?:{id:string;number:number;outline:Point[];selected:boolean}[];markerPitch?:import("./pitched-roof").RoofPitch;id:string;name:string;planNumber?:number;/** Installed kWp, shown in the roof's 2D tag. */capacity?:number;wallHeight:number;flatHeight?:number; carport?:import("./carport").CarportOptions; pitch?:import("./pitched-roof").RoofPitch;/** 屋面标识相对自动摆放位置的世界坐标偏移（米）。 */labelOffset?:{x:number;z:number}};
 export type ViewProps = {
   /** 2D view: clockwise rotation in degrees (0 = default / north-up). */
   viewRotation?:number;
@@ -319,6 +319,8 @@ export type ViewProps = {
   /** 2D: objects picked together with the selected one (Shift-click), world ids. */
   pickedObjectIds?:string[];
   onMove: (id: string, x: number, z: number) => void;
+  /** 屋面标识拖动结束：把相对本次拖动的世界偏移增量提交给主程序（主程序累加到 labelOffset 并持久化）。 */
+  onSiteLabelMove?: (id: string, dx: number, dz: number) => void;
   reset: number;
 };
 export function fittedPlanView(focus:Point|undefined,roof:{width:number;depth:number},aspect:number){
@@ -382,11 +384,13 @@ export function bindPointer(
     pointer?:(point:Point|null)=>void;
     /** 2D measure tools: while `active`, left clicks measure instead of selecting; panning and zoom still work. */
     measure?:{active:()=>boolean;down:(p:Point,straight:boolean)=>void;move:(p:Point|null,straight:boolean)=>void;finish:()=>void};
+    /** 屋面标识长按拖动：start 在长按触发后调用，move 接收屏幕像素增量，finish 在松开时提交。 */
+    tag?:{start:(id:string)=>void;move:(id:string,dx:number,dy:number)=>void;finish:(id:string)=>void;cancel:()=>void};
   },
 ) {
   let drag: {
     id: number;
-    kind: "move" | "pan" | "orbit" | "box";
+    kind: "move" | "pan" | "orbit" | "box" | "tag";
     /** Moves start only after a few pixels, so a click never nudges an area. */
     moved?: boolean;
     add?: boolean;
@@ -398,18 +402,32 @@ export function bindPointer(
     mode: Mode;
     start: { x: number; z: number };
     origin: { x: number; z: number };
+    /** 屋面标识长按拖动：命中标识的屋面 id 与是否已进入拖动状态。 */
+    siteId?: string;
+    tagDragging?: boolean;
   } | null = null;
+  // 屋面标识长按计时器：按住不动超过阈值才进入拖动，普通点击/拖动不触发。
+  let tagTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearTagTimer = () => { if (tagTimer) { clearTimeout(tagTimer); tagTimer = null; } };
   // 2D: an arrow that selects; the hand only while panning (pan tool, middle button or Space held). 3D keeps the hand.
   let space = false;
   const idle = () => api.mode() === "3d" || api.panMode?.() || space ? "grab" : "default";
   const end = () => {
     if (drag?.kind === "box") api.box?.update(null);
+    clearTagTimer();
+    if (drag?.kind === "tag" && drag.tagDragging) api.tag?.cancel();
     if (drag && canvas.hasPointerCapture(drag.id))
       canvas.releasePointerCapture(drag.id);
     drag = null;
     canvas.style.cursor = idle();
   };
   const up = (e: PointerEvent) => {
+    if (drag?.kind === "tag" && drag.id === e.pointerId) {
+      if (drag.tagDragging) api.tag?.finish(drag.siteId!);
+      else if (!drag.moved) api.select("@s/" + drag.siteId, drag.add);
+      end();
+      return;
+    }
     if (drag?.kind === "box" && drag.id === e.pointerId) {
       const a = api.point(drag.mouse.x, drag.mouse.z), b = api.point(e.clientX, e.clientY);
       if (a && b && Math.hypot(e.clientX - drag.mouse.x, e.clientY - drag.mouse.z) > 4) api.box?.finish(a, b, !!drag.add);
@@ -444,6 +462,25 @@ export function bindPointer(
     if (!p && kind !== "orbit") return;
     const arrayId = kind === "move" ? api.hit(e.clientX, e.clientY) : null;
     const add = e.shiftKey || e.ctrlKey || e.metaKey;
+    // 屋面标识：按住不动进入拖动，普通点击在松开时选中屋面，移动超过阈值则退回普通屋面拖动。
+    if (kind === "move" && arrayId?.startsWith('@t/') && api.tag) {
+      const siteId = arrayId.slice(3);
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      drag = {
+        id: e.pointerId, kind: "tag", add, marker: false, arrayId: "@s/" + siteId,
+        mode: api.mode(), mouse: { x: e.clientX, z: e.clientY }, startClient: { x: e.clientX, z: e.clientY },
+        start: p ?? { x: 0, z: 0 }, origin: { x: 0, z: 0 }, siteId,
+      };
+      tagTimer = setTimeout(() => {
+        if (drag?.kind === "tag" && drag.siteId === siteId && !drag.moved) {
+          drag.tagDragging = true;
+          api.tag?.start(siteId);
+          canvas.style.cursor = "grabbing";
+        }
+      }, 500);
+      return;
+    }
     const marker = kind === "move" && !!arrayId && /^@[pd]\//.test(arrayId);
     if (kind === "move" && marker) {
       if (add) {api.select("@s/" + arrayId!.slice(3), true);return;}
@@ -492,6 +529,22 @@ export function bindPointer(
       const r = canvas.getBoundingClientRect();
       api.box?.update({left: Math.min(drag.mouse.x, e.clientX) - r.left, top: Math.min(drag.mouse.z, e.clientY) - r.top, width: Math.abs(e.clientX - drag.mouse.x), height: Math.abs(e.clientY - drag.mouse.z)});
       return;
+    }
+    if (drag.kind === "tag") {
+      if (!drag.tagDragging) {
+        // 长按未触发前移动超过阈值：退回普通屋面拖动，避免长按被误当作拖标识。
+        if (Math.hypot(e.clientX - drag.mouse.x, e.clientY - drag.mouse.z) < 4) return;
+        clearTagTimer();
+        const fallbackP = api.point(e.clientX, e.clientY);
+        drag.kind = "move";
+        drag.arrayId = "@s/" + drag.siteId;
+        drag.moved = true;
+        if (fallbackP) { drag.origin = api.position(drag.arrayId); drag.start = fallbackP; }
+      } else {
+        api.tag?.move(drag.siteId!, e.clientX - drag.mouse.x, e.clientY - drag.mouse.z);
+        drag.mouse = { x: e.clientX, z: e.clientY };
+        return;
+      }
     }
     if (drag.kind === "move" && !drag.moved) {
       if (Math.hypot(e.clientX - drag.mouse.x, e.clientY - drag.mouse.z) < 4) return;

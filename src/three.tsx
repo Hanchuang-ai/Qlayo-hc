@@ -81,8 +81,8 @@ function tagMetrics(ctx:CanvasRenderingContext2D,name:string,capacity:string){
  return {nameWidth,capacityWidth,width:nameWidth+(capacityWidth?6+capacityWidth:0)};
 }
 const planNumberFont=(carport:boolean)=>carport?'italic 700 24px Georgia, serif':'600 22px "Inter Variable","Segoe UI",sans-serif';
-function SiteTag({name,number,carport=false,capacity,position,unit,selected,badgeOnLeft,overPanels=false}:{
- name?:string;number?:string;carport?:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;overPanels?:boolean;
+function SiteTag({name,number,carport=false,capacity,position,unit,selected,badgeOnLeft,overPanels=false,siteId}:{
+ name?:string;number?:string;carport?:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;overPanels?:boolean;siteId?:string;
 }){
  const {texture,width}=useMemo(()=>{
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')!;
@@ -129,7 +129,7 @@ function SiteTag({name,number,carport=false,capacity,position,unit,selected,badg
   return {texture,width};
  },[name,number,carport,capacity,selected,badgeOnLeft,overPanels]);
  useEffect(()=>()=>texture.dispose(),[texture]);
- return <sprite position={position} scale={[unit*width,unit*PLAN_TAG_HEIGHT,1]} renderOrder={11000}><spriteMaterial map={texture} toneMapped={false} transparent depthTest={false} depthWrite={false}/></sprite>;
+ return <sprite position={position} scale={[unit*width,unit*PLAN_TAG_HEIGHT,1]} renderOrder={11000} userData={siteId?{siteTagId:siteId}:undefined}><spriteMaterial map={texture} toneMapped={false} transparent depthTest={false} depthWrite={false}/></sprite>;
 }
 type PlanView={x:number;z:number;span:number};
 function PlanSiteLabels({sites,referenceSites,selectedId,pickedIds,view,fitView,width,height,viewRotation=0}:{

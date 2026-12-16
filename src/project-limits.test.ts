@@ -19,7 +19,7 @@ it('布置遵守剩余项目容量，容量用尽返回零且不超额',()=>{
  const full=autoLayout({width:200,depth:200},[],options);
  expect(full.count).toBeGreaterThan(10000);
  const remaining=autoLayout({width:200,depth:200},[],{...options,limit:17});
- expect(remaining.count).toBe(17);
+ expect(remaining.count).toBe(16);
  expect(autoLayout({width:200,depth:200},[],{...options,limit:0}).count).toBe(0);
  expect(()=>autoLayout({width:200,depth:200},[],{...options,limit:MAX_PROJECT_PANELS+1})).toThrow();
 });

@@ -19,9 +19,11 @@ export type RoofDesign = {
   roof:import("./polygon").Footprint; moduleId?:string; useProjectDefaultModule?:boolean; moduleSpec:ModuleSpec; layoutOptions:LayoutOptions;
   wallHeight:number; obstacles:Obstacle[]; arrays:PVArray[];
   manualLayout?:boolean;
+  /** 屋面标识相对自动摆放位置的世界坐标偏移（米），由长按拖动产生并持久化。 */
+  labelOffset?:{x:number;z:number};
   layoutSignature:string; layoutMessage:string; previous:PVArray[]|null;
 };
-export const newRoof = (name=tx('屋面 1')):RoofDesign => ({id:newId(),name,x:0,z:0,yaw:0,roof:{...defaultRoof},moduleId:standardModuleId,moduleSpec:{...defaultModule},layoutOptions:{portrait:true,tilt:20,edge:.5,gap:1,maxColumns:18,tableRows:1,spacingMode:'solar',rowGap:0},flatHeight:20,wallHeight:1.2,obstacles:[],arrays:[],layoutSignature:'',layoutMessage:'',previous:null});
+export const newRoof = (name=tx('屋面 1')):RoofDesign => ({id:newId(),name,x:0,z:0,yaw:0,roof:{...defaultRoof},moduleId:standardModuleId,moduleSpec:{...defaultModule},layoutOptions:{portrait:true,tilt:20,edge:.6,gap:.6,maxColumns:18,tableRows:2,spacingMode:'solar',rowGap:.6},flatHeight:20,wallHeight:1.2,obstacles:[],arrays:[],layoutSignature:'',layoutMessage:'',previous:null});
 // New geometry starts empty; only editable design preferences are inherited.
 export function roofFromPrevious(previous:RoofDesign,name:string):RoofDesign {
  return {...newRoof(name),northAngle:previous.northAngle,moduleId:previous.moduleId,moduleSpec:{...previous.moduleSpec},layoutOptions:{...structuredClone(previous.layoutOptions),roofEdge:undefined,layoutArea:undefined,layoutAreas:undefined,layoutAreaEnabled:undefined},pitch:previous.pitch?{...previous.pitch,spans:undefined}:undefined,flatHeight:previous.flatHeight,wallHeight:previous.wallHeight};
