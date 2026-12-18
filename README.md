@@ -25,8 +25,8 @@ Qlayo Core 是面向屋面和车棚的光伏布置与实景预览工具。可导
 需要 Node.js 22.13 或更新版本。请使用桌面 Chrome 或 Edge 编辑和保存项目。文件保存依赖浏览器的文件选择器，请通过 localhost 或 HTTPS 打开应用。手机可打开已有项目并查看布置报告。
 
 ```sh
-git clone https://github.com/qinzeiwang/qlayo-core.git
-cd qlayo-core
+git clone https://github.com/Hanchuang-ai/Qlayo-hc.git
+cd Qlayo-hc
 npm ci
 npm run dev
 ```
