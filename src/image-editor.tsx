@@ -128,7 +128,7 @@ export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layo
    :snapDrawingPoint(p,drawingTargets,unit,prev?[prev]:[],viewRad);
  const snapPoint=(prev:Point|undefined,p:Point)=>rectangleSnap(prev,p)?.point??p;
  const fitCarportEnd=(p:Point)=>fixedCarport&&draftRegion&&base.metersPerPixel&&points.length===1
-  ?snapCarportEnd(points[0],p,draftRegion.moduleSpec,base.metersPerPixel):p;
+  ?snapCarportEnd(points[0],p,draftRegion.moduleSpec,base.metersPerPixel,fixedCarport):p;
  const [editObjectHeight,setEditObjectHeight]=useState(activeObject?.height??obstacleHeight);
  const fit=()=>{const s=svg.current;if(!s)return;const aspect=s.clientWidth/Math.max(1,s.clientHeight);
   if(embedded&&(draftObject&&intent!=='reshape-object'||layoutArea)&&base.metersPerPixel){setPixels(s.clientWidth);setView(drawingObjectView(active,drawingCoordinates,s.clientWidth,s.clientHeight,layoutArea?.canopy?1.3:undefined));return;}
@@ -203,7 +203,7 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    setPendingRect(r);setPendingRedo(undefined);setPoints([]);setHover(undefined);setPointRedo([]);return;
   }
   if(tool==='roof'||tool==='carport'){
-   if(carportWidth!==undefined&&draftRegion)r={...r,width:snapCarportLength(r.width,draftRegion.moduleSpec),depth:carportWidth};
+   if(carportWidth!==undefined&&draftRegion)r={...r,width:snapCarportLength(r.width,draftRegion.moduleSpec,fixedCarport),depth:carportWidth};
    if(!validRoofSize(r)){setNotice(tx('屋面边长需在 2–500m 之间'));return;}
    if(intent==='reshape'){try{let next=reshapeRegion(roofs.map(item=>draftRegion&&item.id===activeId?draftRegion:item),activeId,r,true);if(fixedCarport)next=next.map(item=>item.id===activeId?{...item,layoutOptions:{...item.layoutOptions,portrait:false}}:item);onRoofs(next);onActive(activeId);finish();}catch(e){setNotice((e as Error).message);}return;}
    const existing=hasContext?roofs:[];

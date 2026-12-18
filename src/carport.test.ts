@@ -1,6 +1,7 @@
+import {carportModel} from './carport-frame';
 import {carportPitch,flipCarportSlope} from './roof-direction';
 import {it,expect} from 'vitest';
-import {carportBoundary,carportPortrait,carportLayout,carportSpan,defaultCarport,resizeCarportBounds,validCarport,snapCarportEnd,snapCarportLength} from './carport';
+import {carportBoundary,carportPortrait,carportLayout,carportSpan,fitCarportToModules,defaultCarport,resizeCarportBounds,validCarport,snapCarportEnd,snapCarportLength} from './carport';
 import {defaultModule,geometry,detect,footprint,overlaps} from './domain';
 import {carportFromPrevious,newRoof,worldArray} from './roof-project';
 import {parseWorkspace} from './workspace-file';
@@ -39,7 +40,10 @@ it('reshaping carport bounds snaps length to whole module pitches and locks span
 it('单排横向固定五块，不补残组',()=>{const r=carportLayout(roof,[],options);expect(r.count).toBe(20);expect(r.arrays.every(a=>a.columns===5)).toBe(true);expect(carportLayout({width:5,depth:10},[],options).count).toBe(20);});
 it('双排左右各五块，V 形中间低、两边高',()=>{
  const r=carportLayout(roof,[],{...options,carport:{...defaultCarport,double:true}});expect(r.count).toBe(40);expect(r.arrays).toHaveLength(2);
- const [left,right]=r.arrays;expect(left.surface!.sx).toBeLessThan(0);expect(right.surface!.sx).toBeGreaterThan(0);
+ expect(carportModel(r.arrays).gutters).toHaveLength(1);
+ const [left,right]=r.arrays;
+ expect(right.x-left.x-geometry(left).width).toBeCloseTo(.2);
+ expect(left.surface!.sx).toBeLessThan(0);expect(right.surface!.sx).toBeGreaterThan(0);
  for(const a of r.arrays){const g=geometry(a),first=g.panels[0],last=g.panels[4];expect(a.columns).toBe(5);expect((last.y-first.y)*a.surface!.sx).toBeGreaterThan(0);expect(Math.hypot(last.x-first.x,last.y-first.y)).toBeCloseTo(4*(defaultModule.width+defaultModule.gap));}
  expect(detect(r.arrays,[],roof)).toEqual([]);
 });
@@ -106,3 +110,69 @@ it('单侧坡向翻转保持起排边和装机量，重排仍使用新坡向',()
  const d={...carportFromPrevious(newRoof(),'双排'),carport:{...defaultCarport,double:true}};
  expect(carportPitch(d)).toBeUndefined();expect(flipCarportSlope(d)).toBe(d);
 });
+
+it.each([false,true])('uses three vertical modules per wing and aligns longitudinal steel (double=%s)',double=>{
+ const carport={...defaultCarport,double,panelOrientation:'portrait' as const,percent:0};
+ const span=carportSpan(carport,defaultModule);
+ const depth=snapCarportLength(16,defaultModule,carport);
+ const {arrays,count}=carportLayout({width:span.totalWidth,depth},[],{...options,carport});
+ expect(arrays).toHaveLength(double?2:1);
+ expect(arrays.every(a=>a.columns===3&&!a.portrait)).toBe(true);
+ expect(count).toBe(Math.round(depth/(defaultModule.width+defaultModule.gap))*(double?6:3));
+ expect(geometry(arrays[0]).width).toBeCloseTo(3*defaultModule.length+2*defaultModule.gap);
+ const model=carportModel(JSON.parse(JSON.stringify(arrays)));
+ expect(model.frames).toHaveLength(1);
+ const frame=model.frames[0],ties=frame.profile.ties;
+ expect(model.tubes).toHaveLength((double?3:2)*(frame.matrices.length-1));
+ expect(ties.every(tie=>frame.profile.holes.some(h=>h.x===tie.x&&h.y===tie.y&&h.r>tie.r))).toBe(true);
+ if(double){
+  expect(arrays[1].x-arrays[0].x-geometry(arrays[0]).width).toBeCloseTo(.2);
+  expect(model.gutters).toHaveLength(1);
+  expect(model.gutters[0].elements[12]).toBeCloseTo(0);
+  expect(ties[1].x).toBe(0);
+  expect(ties[0].x).toBeCloseTo(-ties[2].x);
+ }else{
+  expect(model.gutters).toHaveLength(0);
+  expect(ties.map(t=>t.x)).toEqual([
+   expect.closeTo(-span.wing/2+.37),expect.closeTo(span.wing/2-.37),
+  ]);
+ }
+});
+
+it.each([1,-1] as const)('keeps both curved single-carport ties at the mirrored beam ends (slope=%s)',slopeSign=>{
+ const carport={...defaultCarport,frame:'curved' as const,slopeSign,panelOrientation:'portrait' as const};
+ const span=carportSpan(carport,defaultModule);
+ const {arrays}=carportLayout({width:span.totalWidth,depth:12},[],{...options,carport});
+ const model=carportModel(arrays),profile=model.frames[0].profile;
+ expect(profile.ties.map(t=>t.x).sort((a,b)=>a-b)).toEqual([
+  expect.closeTo(-span.wing/2+.37),expect.closeTo(span.wing/2-.37),
+ ]);
+ expect(profile.ties.every(t=>profile.holes.some(h=>h.x===t.x&&h.y===t.y&&h.r>t.r))).toBe(true);
+ expect(model.gutters).toHaveLength(0);
+});
+
+it.each([[false,true],[true,true],[false,false],[true,false]])(
+ 'fits the vertical carport outline to the module field (double=%s, portrait axis=%s)',(double,portrait)=>{
+  const carport={...defaultCarport,double,panelOrientation:'portrait' as const};
+  const oldRoof=portrait?{width:double?10:7,depth:10}:{width:10,depth:double?10:7};
+  const base=carportFromPrevious(newRoof(),'车棚');
+  const region={...base,roof:oldRoof,carport,layoutOptions:{...base.layoutOptions,portrait}};
+  const fitted=fitCarportToModules(region);
+  const next=fitted.roof;
+  const {arrays}=carportLayout(next,[],{...options,carport,portrait});
+  const along=portrait?'depth':'width',across=portrait?'width':'depth';
+  expect(arrays[0].rows).toBe(8);
+  expect(next[along]).toBeCloseTo(geometry(arrays[0]).depth,9);
+  const panelWing=geometry(arrays[0]).width;
+  expect(next[across]).toBeCloseTo(double?2*panelWing+.2:panelWing,9);
+  expect(fitCarportToModules(fitted)).toBe(fitted);
+  const horizontal=fitCarportToModules({...fitted,carport:{...fitted.carport!,panelOrientation:undefined}});
+  const horizontalLayout=carportLayout(horizontal.roof,[],{...options,carport:horizontal.carport!,portrait});
+  expect(horizontal.roof[along]).toBeCloseTo(geometry(horizontalLayout.arrays[0]).depth,9);
+  expect(horizontalLayout.arrays[0].columns).toBe(5);
+  const back=fitCarportToModules({...horizontal,carport:{...horizontal.carport!,panelOrientation:'portrait'}});
+  expect(back.roof).toEqual(next);
+  expect(back.carport!.referenceLength).toBe(10);
+  const snapped=snapCarportLength(10,defaultModule,carport);
+  expect(snapCarportLength(snapped,defaultModule,carport)).toBe(snapped);
+ });

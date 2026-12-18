@@ -29,7 +29,7 @@ export function roofFromPrevious(previous:RoofDesign,name:string):RoofDesign {
  return {...newRoof(name),northAngle:previous.northAngle,moduleId:previous.moduleId,moduleSpec:{...previous.moduleSpec},layoutOptions:{...structuredClone(previous.layoutOptions),roofEdge:undefined,layoutArea:undefined,layoutAreas:undefined,layoutAreaEnabled:undefined},pitch:previous.pitch?{...previous.pitch,spans:undefined}:undefined,flatHeight:previous.flatHeight,wallHeight:previous.wallHeight};
 }
 export function carportFromPrevious(previous:RoofDesign,name:string):RoofDesign {
- return {...roofFromPrevious(previous,name),pitch:undefined,carport:{...(previous.carport&&!previous.carport.canopy?previous.carport:defaultCarport)},wallHeight:0,moduleId:previous.moduleSpec.kind==='lightweight'?undefined:previous.moduleId,moduleSpec:{...(previous.moduleSpec.kind==='lightweight'?defaultModule:previous.moduleSpec),kind:'standard'}};
+ return {...roofFromPrevious(previous,name),pitch:undefined,carport:{...(previous.carport&&!previous.carport.canopy?previous.carport:defaultCarport),referenceLength:undefined},wallHeight:0,moduleId:previous.moduleSpec.kind==='lightweight'?undefined:previous.moduleId,moduleSpec:{...(previous.moduleSpec.kind==='lightweight'?defaultModule:previous.moduleSpec),kind:'standard'}};
 }
 export const roofRect = (r:RoofDesign):Rect => ({x:r.x,z:r.z,yaw:r.yaw,...r.roof});
 export function toWorld(p:Point,r:Pick<RoofDesign,'x'|'z'|'yaw'>):Point {const c=Math.cos(r.yaw),s=Math.sin(r.yaw);return {x:r.x+p.x*c+p.z*s,z:r.z-p.x*s+p.z*c};}

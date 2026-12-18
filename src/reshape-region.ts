@@ -14,7 +14,8 @@ export function reshapeRegion(roofs:RoofDesign[],id:string,rect:Rect,redraw=fals
  if(!validRoofSize(rect))throw new Error(tx('区域边长需在 2–500m 之间'));
  if(roofs.some(r=>r.id!==id&&overlaps(roofRect(r),rect)))throw new Error(tx('与其他区域重叠'));
  const pitch=old.pitch?.spans?{...old.pitch,spans:rescaleGableSpans(old.pitch.spans,old.pitch.axis==='x'?old.roof.width:old.roof.depth,old.pitch.axis==='x'?rect.width:rect.depth)}:old.pitch;
- const next={...old,pitch,x:rect.x,z:rect.z,yaw:rect.yaw,roof:{width:rect.width,depth:rect.depth,outline:rect.outline},layoutSignature:'',layoutMessage:tx('轮廓已修改，待更新布置')};
+ const carport=old.carport&&!old.carport.canopy?{...old.carport,referenceLength:undefined}:old.carport;
+ const next={...old,carport,pitch,x:rect.x,z:rect.z,yaw:rect.yaw,roof:{width:rect.width,depth:rect.depth,outline:rect.outline},layoutSignature:'',layoutMessage:tx('轮廓已修改，待更新布置')};
  if(old.layoutOptions.roofEdge!==undefined&&(redraw||!!old.roof.outline!==!!rect.outline||old.roof.outline?.length!==rect.outline?.length)){
   const azimuth=layoutAzimuth({...old.layoutOptions,roofYaw:geographicYaw(old)},old.roof);
   const cardinal=[0,90,180,270].find(deg=>Math.abs(normalizeAzimuth(azimuth-deg+180)-180)<1e-6);
