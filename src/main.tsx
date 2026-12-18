@@ -299,15 +299,17 @@ function App() {
     try {
       if(active.shadingOnly)throw new Error(tx('障碍建筑仅作遮挡，不参与光伏布置'));
       if(needsOutline)throw new Error(tx('请先标定并圈屋面'));
-      if(overlappingRoofs.length)throw new Error(tx('当前屋面与其他屋面重叠，请先调整轮廓'));
-      const results=await run({roofs,edges,activeId:active.id});
+      const updatedActive=fitCarportGutter(active);
+      const layoutRoofs=roofs.map(r=>r.id===active.id?updatedActive:r);
+      if(layoutRoofs.some(r=>r.id!==active.id&&overlaps(roofRect(r),roofRect(updatedActive))))throw new Error(tx('当前屋面与其他屋面重叠，请先调整轮廓'));
+      const results=await run({roofs:layoutRoofs,edges,activeId:active.id});
       if(!results)return;
       const result=results.get(active.id)!;
       const installed=totals([{...active,arrays:result.arrays}]).capacity.toFixed(1);
       setFileMessage(result.capped?tx('已达项目组件上限（{0} 块），部分区域未排满',MAX_PROJECT_PANELS)
         :tx('布置完成 · {0} 块 · {1} kWp',result.count,installed));
       setRoofs(rs=>rs.map(r=>r.id===active.id?{
-        ...r,layoutSignature:currentSignature,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,
+        ...r,roof:updatedActive.roof,layoutSignature:layoutSignatureFor(updatedActive,edges,shadowSources),previous:r.arrays,arrays:result.arrays,manualLayout:undefined,
       }:r));
       setSelectedObstacle(null);
       setSelected(null);
@@ -330,6 +332,12 @@ function App() {
   const usesProjectModule=(r:RoofDesign)=>r.useProjectDefaultModule??(r.moduleId===projectDefaultModule(moduleCatalog,!!r.carport)?.id);
   const defaults=projectDocument.layoutDefaults??initialLayoutDefaults;
   const {alignEnds,excludeDetachedSingles}=projectDocument.layoutDefaults??{};
+  const fitCarportGutter=(region:RoofDesign):RoofDesign=>{
+    if(!region.carport?.double||region.carport.canopy)return region;
+    const span=carportSpan(region.carport,region.moduleSpec).totalWidth;
+    const axis=region.layoutOptions.portrait?'width':'depth';
+    return region.roof[axis]<span?{...region,roof:{...region.roof,[axis]:span}}:region;
+  };
   const syncCarportSpan=(r:RoofDesign,allRoofs:RoofDesign[]):RoofDesign=>{
     if(!r.carport||r.carport.canopy)return r;
     const span=carportSpan(r.carport,r.moduleSpec).totalWidth;
@@ -338,6 +346,12 @@ function App() {
     const candidate={...r,roof:nextRoof};
     if(allRoofs.some(o=>o.id!==r.id&&overlaps(roofRect(o),roofRect(candidate))))return r;
     return candidate;
+  };
+  const applyRegionPatch=(region:RoofDesign,patch:Partial<RoofDesign>,allRoofs:RoofDesign[])=>{
+    const candidate={...region,...patch};
+    const adjusted=syncCarportSpan(candidate,allRoofs);
+    if(adjusted===candidate&&region.carport&&patch.carport&&region.carport.panelOrientation!==patch.carport.panelOrientation)return region;
+    return adjusted;
   };
   const applyRegionModule=(r:RoofDesign,item:ModuleCatalogItem,inherit:boolean,allRoofs=roofs)=>syncCarportSpan(applyGlobalLayoutSwitches({
     ...r,moduleId:item.id,moduleSpec:{...item.spec},useProjectDefaultModule:inherit,
@@ -876,13 +890,15 @@ function App() {
   const performAll=()=>startLayout(async run=>{
     if(!checkLocation())return;
     try{
-      if(roofs.some((r,i)=>roofs.slice(i+1).some(s=>overlaps(roofRect(r),roofRect(s)))))throw new Error(tx('屋面之间存在重叠，请先调整轮廓'));
-      const results=await run({roofs,edges});
+      const layoutRoofs=roofs.map(fitCarportGutter);
+      if(layoutRoofs.some((r,i)=>layoutRoofs.slice(i+1).some(s=>overlaps(roofRect(r),roofRect(s)))))throw new Error(tx('屋面之间存在重叠，请先调整轮廓'));
+      const results=await run({roofs:layoutRoofs,edges});
       if(!results)return;
       const next=roofs.map(r=>{
         const result=results.get(r.id);
         if(!result)return r;
-        return {...r,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(r,edges,shadowSources),layoutMessage:''};
+        const updated=fitCarportGutter(r);
+        return {...updated,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(updated,edges,shadowSources),layoutMessage:''};
       });
       const total=totals(next);
       setRoofs(next);setSelected(null);
@@ -1141,7 +1157,7 @@ function App() {
             options={{...layoutOptions,carport:active.carport,pitch:active.pitch,module:moduleSpec,roofYaw:geographicYaw(active)}} onChange={v=>{const {module,roofYaw,pitch,carport,...rules}=v;if(!active.pitch&&!active.carport&&(rules.frontHeight??DEFAULT_FRONT_HEIGHT)!==(layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT))setArrays(as=>as.map(a=>a.surface||a.mounting?a:{...a,frontHeight:rules.frontHeight??DEFAULT_FRONT_HEIGHT}));setLayoutOptions(rules);}} disabled={stress||running||layoutAreaOpen}/></section>
           </>}
           </div>
-          {((areaDrawing||objectDrawing)||panel==='roof'&&hasSelection&&activeSelected)&&<RegionPanel editRequest={elementEditRequest?.roofId===active.id?elementEditRequest:undefined} onEditRequestHandled={()=>setElementEditRequest(null)} creatingRegion={areaDrawing&&drawingIntent==='create'} geometryOnly={areaDrawing} creatingObject={objectDrawing&&objectDraft?{draft:objectDraft,onChange:setObjectDraft,editing:drawingIntent==='reshape-object'}:undefined} region={areaDrawing?drawingDraft??active:active} objectSelection={objectSelection} disabled={running||stress||objectDrawing||cuttingSpans} onChange={patch=>{if(areaDrawing)setDrawingDraft(d=>({...d??structuredClone(active),...patch}));else setRoofs(rs=>rs.map(r=>r.id===active.id?syncCarportSpan({...r,...patch},rs):r));}} onCutSpans={openCutSpans} highlightedSpan={highlightedSpan} onHighlightSpan={setHighlightedSpan} onObjectSelectionChange={ids=>{setSelected(null);setSelectedObstacle(ids[0]??null);setPickedObjects(ids.slice(1));}} onAdd={addRegionObject} onDeleteObjects={deleteObjects} onApplyObjectEdit={applyObjectEdit} onApplyObjectArray={applyObjectArray} onPreviewObjectArray={setElementArrayPreview} onUngroupArray={ungroupArray}/>}
+          {((areaDrawing||objectDrawing)||panel==='roof'&&hasSelection&&activeSelected)&&<RegionPanel editRequest={elementEditRequest?.roofId===active.id?elementEditRequest:undefined} onEditRequestHandled={()=>setElementEditRequest(null)} creatingRegion={areaDrawing&&drawingIntent==='create'} geometryOnly={areaDrawing} creatingObject={objectDrawing&&objectDraft?{draft:objectDraft,onChange:setObjectDraft,editing:drawingIntent==='reshape-object'}:undefined} region={areaDrawing?drawingDraft??active:active} objectSelection={objectSelection} disabled={running||stress||objectDrawing||cuttingSpans} onChange={patch=>{if(areaDrawing)setDrawingDraft(d=>({...d??structuredClone(active),...patch}));else if(applyRegionPatch(active,patch,roofs)===active)setFileMessage(tx('车棚跨宽无法调整，请检查尺寸与相邻区域'));else setRoofs(rs=>rs.map(r=>r.id===active.id?applyRegionPatch(r,patch,rs):r));}} onCutSpans={openCutSpans} highlightedSpan={highlightedSpan} onHighlightSpan={setHighlightedSpan} onObjectSelectionChange={ids=>{setSelected(null);setSelectedObstacle(ids[0]??null);setPickedObjects(ids.slice(1));}} onAdd={addRegionObject} onDeleteObjects={deleteObjects} onApplyObjectEdit={applyObjectEdit} onApplyObjectArray={applyObjectArray} onPreviewObjectArray={setElementArrayPreview} onUngroupArray={ungroupArray}/>}
           </div>
 
           {!inlineDrawing&&!collapsed&&panel==='roof'&&fileMessage&&<p role="status" className="file-message panel-toast">{fileMessage}</p>}

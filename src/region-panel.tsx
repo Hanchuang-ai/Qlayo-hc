@@ -141,6 +141,18 @@ export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,cre
 
    {pitch?.kind==='single'&&<SingleSlopeDirection disabled={disabled} onRotate={()=>onChange({pitch:turnPitch(pitch)})}/>}
 
+   {r.carport&&!r.carport.canopy&&<div className="property-row">
+    <Icon name="layout-all"/>
+    <span className="property-spacer">{tx('组件排法')}</span>
+    <div className="seg-track edge-options" role="group" aria-label={tx('车棚组件排法')}>
+     {([undefined,'portrait'] as const).map(panelOrientation=><button key={panelOrientation??'landscape'} type="button"
+      className="seg-btn" aria-pressed={r.carport!.panelOrientation===panelOrientation} disabled={disabled}
+      onClick={()=>{if(r.carport!.panelOrientation!==panelOrientation)onChange({carport:{...r.carport!,panelOrientation}});}}>
+      {panelOrientation?tx('竖排 3 块'):tx('横排 5 块')}
+     </button>)}
+    </div>
+   </div>}
+
    {r.carport&&!r.carport.canopy&&!r.carport.double&&(
     <div className="carport-extra-controls">
      <div className="seg-track" role="group" aria-label={tx('立柱样式')}>

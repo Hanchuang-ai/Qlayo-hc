@@ -6,8 +6,9 @@ const GROUND=-3.5;
 export const PURLIN=.12;
 /** Stack under the panel plane P(x), top down (as built): thin water channels along the run (top +0.02, 0.035 deep) under the panel side joints, main water channels down the slope (0.06) under the row joints, C purlins along the run (0.12), then the beam top. */
 const CHANNEL_TOP=.02,SECOND_DEPTH=.035,MAIN_DEPTH=.06,MAIN_TOP=CHANNEL_TOP-SECOND_DEPTH,BEAM_TOP=MAIN_TOP-MAIN_DEPTH-PURLIN;
-export type FrameProfile={outline:[number,number][];holes:{x:number;y:number;r:number}[];column:number;width:number;tube:number;joints:{x:number;y:number;angle:number;depth:number}[];tubeX?:number;tubeR?:number};
-type FrameInput={top:(x:number)=>number;kinks:number[];left:number;right:number;column:number;columnWidth:number;deep:number;tip:number;knee:[number,number];/** Single frames: side the roof rises to (+1/-1); the tie tube then runs through the highest beam hole, not the column. */tie?:number};
+export type FrameProfile={outline:[number,number][];holes:{x:number;y:number;r:number}[];column:number;width:number;ties:FrameTie[];joints:{x:number;y:number;angle:number;depth:number}[]};
+type FrameTie={x:number;y:number;r:number};
+type FrameInput={top:(x:number)=>number;kinks:number[];left:number;right:number;column:number;columnWidth:number;deep:number;tip:number;knee:[number,number];singleDirection?:number};
 /** Side outline of one frame in its own x-y plane: straight H column, arched knees, tapered beam with rounded tips, round web holes. */
 export function frameProfile(o:FrameInput):FrameProfile{
  const {top,left,right,column:xc,columnWidth:cw,deep,tip}=o,a=xc+cw/2,b=xc-cw/2,G=GROUND;
@@ -32,9 +33,14 @@ export function frameProfile(o:FrameInput):FrameProfile{
  const holes:FrameProfile['holes']=[];
  for(let x=endR+.45;x<right-.45;x+=.9)holes.push({x,y:mid(x),r:Math.min(.075,depth(x)*.27)});
  for(let x=endL-.45;x>left+.45;x-=.9)holes.push({x,y:mid(x),r:Math.min(.075,depth(x)*.27)});
- const high=o.tie?holes.filter(h=>o.tie!*(h.x-xc)>0).sort((p,q)=>o.tie!*(q.x-p.x))[0]:undefined,knees=Math.min(cyL,cyR);for(let y=G+.7;y<knees-.3;y+=.65)holes.push({x:xc,y,r:Math.min(.08,cw*.22)});
+ const tipInset=Math.min(.4,(right-left)*.1);
+ const tieXs=o.singleDirection
+  ?[xc+((o.singleDirection>0?right:left)-xc)*.17,o.singleDirection>0?right-tipInset:left+tipInset]
+  :[left+tipInset,xc,right-tipInset];
+ const ties=tieXs.map(x=>({x,y:mid(x),r:.055}));
+ const knees=Math.min(cyL,cyR);for(let y=G+.7;y<knees-.3;y+=.65)holes.push({x:xc,y,r:Math.min(.08,cw*.22)});
  const joint=(x:number)=>({x,y:mid(x),angle:Math.atan((mid(x+.01)-mid(x))/.01),depth:depth(x)});
- return {outline:out,holes,column:xc,width:cw,...(high?{tube:high.y,tubeX:high.x,tubeR:high.r*.8}:{tube:knees-.15}),joints:[endR+.15<right-.3?joint(endR+.15):null,endL-.15>left+.3?joint(endL-.15):null].filter(j=>!!j)};
+ return {outline:out,holes:withTieHoles(holes,ties),column:xc,width:cw,ties,joints:[endR+.15<right-.3?joint(endR+.15):null,endL-.15>left+.3?joint(endL-.15):null].filter(j=>!!j)};
 }
 /** Single carport frame styles: straight H column with knees (default), or the curved "7" column on the low side with a back fin. */
 export type CarportFrameStyle='curved';
@@ -71,13 +77,15 @@ export function curvedProfile(o:{top:(x:number)=>number;width:number;sx:number})
  // Holes: a row along the beam and one in the fin, none in the column (as built); only those with steel around them.
  const holes:FrameProfile['holes']=[];
  for(let u=end+.45;u<R-.45;u+=.9)holes.push({x:u,y:mid(u),r:Math.min(.075,depth(u)*.27)});
- const centre=(t:number)=>side(t,width(t)/2);
  holes.push({x:L+(Q[0]-L)*.6,y:finTop-(finTop-Q[1])*.3,r:.06});
  const kept:FrameProfile['holes']=[];for(const h of holes)if(holeFits(out,h)&&kept.every(q=>Math.hypot(q.x-h.x,q.y-h.y)>q.r+h.r+.12))kept.push(h);
  const flip=(x:number)=>dir*x,ja=end+.15,angle=Math.atan((mid(ja+.01)-mid(ja))/.01);
- // Tie tube through the beam's front (highest) hole, as built; a slightly smaller tube so it fits the hole.
- const first=kept.filter(h=>h.x>end).sort((p,q)=>q.x-p.x)[0],c=centre(cut*.85),tie=first?{x:first.x,y:first.y,r:first.r*.8}:{x:c[0],y:c[1],r:.07};
- return {outline:out.map(([x,y])=>[flip(x),y]),holes:kept.map(h=>({...h,x:flip(h.x)})),column:flip(xc),width:cw,tube:tie.y,tubeX:flip(tie.x),tubeR:tie.r,joints:ja<R-.3?[{x:flip(ja),y:mid(ja),angle:dir*angle,depth:depth(ja)}]:[]};
+ const ties=[xc+(R-xc)*.17,R-Math.min(.4,o.width*.1)].map(u=>({x:flip(u),y:mid(u),r:.055}));
+ return {outline:out.map(([x,y])=>[flip(x),y]),holes:withTieHoles(kept.map(h=>({...h,x:flip(h.x)})),ties),column:flip(xc),width:cw,ties,joints:ja<R-.3?[{x:flip(ja),y:mid(ja),angle:dir*angle,depth:depth(ja)}]:[]};
+}
+function withTieHoles(holes:FrameTie[],ties:FrameTie[]){
+ const openings=ties.map(tie=>({...tie,r:tie.r+.008}));
+ return [...holes.filter(h=>openings.every(tie=>Math.hypot(tie.x-h.x,tie.y-h.y)>tie.r+h.r+.04)),...openings];
 }
 export type CarportFrame={profile:FrameProfile;flange:number;matrices:T.Matrix4[]};
 export type CarportModel={frames:CarportFrame[];plates:T.Matrix4[];bolts:T.Matrix4[];junctions:T.Matrix4[];purlins:T.Matrix4[];mains:T.Matrix4[];seconds:T.Matrix4[];gutters:T.Matrix4[];rods:T.Matrix4[];tubes:T.Matrix4[];columns:T.Vector3[];/** Painted parking lines on the ground. */lines:T.Matrix4[];/** One per parking bay, on the ground at its centre; local x runs along the car. */bays:T.Matrix4[]};
@@ -101,7 +109,7 @@ export function carportModel(arrays:PVArray[]):CarportModel{
  const m:CarportModel={frames:[],plates:[],bolts:[],junctions:[],purlins:[],mains:[],seconds:[],gutters:[],rods:[],tubes:[],columns:[],lines:[],bays:[]};
  const carports=arrays.filter(a=>a.mounting==='carport'&&a.surface),used=new Set<PVArray>();
  for(const a of carports){if(used.has(a))continue;used.add(a);
-  const g=geometry(a),s=a.surface!,mate=s.sx<0?partner(a,carports):undefined;if(mate)used.add(mate);
+  const g=geometry(a),s=a.surface!,mate=s.sx<=0?partner(a,carports.filter(w=>!used.has(w))):undefined;if(mate)used.add(mate);
   const wings=mate?[a,mate]:[a],stations=frameStations(g.depth);
   // Purlins, water channels and tie rods belong to each wing and follow its plane.
   for(const w of wings){const wg=geometry(w),ws=w.surface!,root=rootOf(w.x,w.z,wg.yaw),P=(x:number)=>ws.height+ws.sx*x,r=Math.atan(ws.sx),k=Math.sqrt(1+ws.sx*ws.sx);
@@ -130,10 +138,12 @@ export function carportModel(arrays:PVArray[]):CarportModel{
   if(mate){const ms=mate.surface!,D=Math.hypot(mate.x-a.x,mate.z-a.z),W=g.width,cx=(a.x+mate.x)/2,cz=(a.z+mate.z)/2;root=rootOf(cx,cz,g.yaw);
    const top=(x:number)=>(x<0?s.height+s.sx*(x+D/2):ms.height+ms.sx*(x-D/2))+BEAM_TOP;
    profile=frameProfile({top,kinks:[0],left:-D/2-W/2-.03,right:D/2+W/2+.03,column:0,columnWidth:.45,deep:.5,tip:.16,knee:[1.2,1.2]});flange=.22;
-   const low=Math.min(s.height+s.sx*W/2,ms.height-ms.sx*W/2);m.gutters.push(root.clone().multiply(local(0,low-.11,0,1.4,1.2,g.depth+.2)));
+   const low=Math.min(s.height+s.sx*W/2,ms.height-ms.sx*W/2);
+   // The shared gutter runs below the open slot on the centre column line.
+   m.gutters.push(root.clone().multiply(local(0,low-.13,0,1.4,1.2,g.depth+.2)));
   }else{root=rootOf(a.x,a.z,g.yaw);const W=g.width,dir=Math.sign(s.sx||1),xc=carportColumnX(W,s.sx);
    const top=(x:number)=>s.height+s.sx*x+BEAM_TOP;
-   profile=a.carportFrame==='curved'?curvedProfile({top,width:W,sx:s.sx}):frameProfile({top,kinks:[],left:-W/2-.03,right:W/2+.03,column:xc,columnWidth:.35,deep:.45,tip:.16,knee:dir>0?[.6,1.1]:[1.1,.6],tie:dir});flange=.2;
+   profile=a.carportFrame==='curved'?curvedProfile({top,width:W,sx:s.sx}):frameProfile({top,kinks:[],left:-W/2-.03,right:W/2+.03,column:xc,columnWidth:.35,deep:.45,tip:.16,knee:dir>0?[.6,1.1]:[1.1,.6],singleDirection:dir});flange=.2;
   }
   const xc=profile.column,cw=profile.width;
   m.frames.push({profile,flange,matrices:stations.map(z=>root.clone().multiply(local(0,0,z)))});
@@ -142,7 +152,10 @@ export function carportModel(arrays:PVArray[]):CarportModel{
    for(const sz of [-1,1])for(const sx of [-1,1]){m.bolts.push(root.clone().multiply(local(xc+sx*(cw/2+.08),GROUND+.05,z+sz*(flange/2+.11),.05,.04,.05)));}
    for(const j of profile.joints)m.plates.push(root.clone().multiply(local(j.x,j.y,z,.025,j.depth+.05,flange+.03,roll(j.angle))));
   }
-  for(let f=0;f+1<stations.length;f++){const tx=profile.tubeX??xc;m.tubes.push(between(new T.Vector3(tx,profile.tube,stations[f]).applyMatrix4(root),new T.Vector3(tx,profile.tube,stations[f+1]).applyMatrix4(root),profile.tubeR??.07));}
+  for(const tie of profile.ties)for(let f=0;f+1<stations.length;f++){
+   const point=(z:number)=>new T.Vector3(tie.x,tie.y,z).applyMatrix4(root);
+   m.tubes.push(between(point(stations[f]),point(stations[f+1]),tie.r));
+  }
  }
  return m;
 }
