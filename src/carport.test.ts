@@ -132,6 +132,7 @@ it.each([false,true])('uses three vertical modules per wing and aligns longitudi
   expect(ties[1].x).toBe(0);
   expect(ties[0].x).toBeCloseTo(-ties[2].x);
  }else{
+  expect(model.gutters).toHaveLength(0);
   expect(ties[0].x).toBeGreaterThan(frame.profile.column);
   expect(ties[1].x).toBeGreaterThan(ties[0].x);
  }

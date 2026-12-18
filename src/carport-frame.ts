@@ -124,7 +124,6 @@ export function carportModel(arrays:PVArray[]):CarportModel{
    for(let f=0;f+1<stations.length;f+=2)for(const [p,q] of [[x1,x2],[x2,x1]]){const from=new T.Vector3(p,rodY(p),stations[f]+.1).applyMatrix4(root),to=new T.Vector3(q,rodY(q),stations[f+1]-.1).applyMatrix4(root);m.rods.push(between(from,to,.009));}
    // A black junction box on each panel back, near its upper end, as seen from below.
    for(const p of wg.panels)m.junctions.push(root.clone().multiply(local(p.x,P(p.x)+.012,p.z+wg.l*.36,.14,.022,.09,roll(r))));
-   if(!mate){const low=ws.sx>0?-W/2:W/2;m.gutters.push(root.clone().multiply(local(low,P(low)-.09,0,1,1,L+.2)));}
    // Parking bays under each wing: cars across the slope, dividing lines on the frame stations (columns stand on them) and between them, bays 2.2-4.4 m wide.
    const bay=Math.min(5.3,W-.2),edges:number[]=[];
    for(let f=0;f+1<stations.length;f++){const s=stations[f+1]-stations[f],k=Math.max(1,Math.floor(s/2.2));for(let i=0;i<k;i++)edges.push(stations[f]+s*i/k);}
