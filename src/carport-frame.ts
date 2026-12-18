@@ -8,7 +8,7 @@ export const PURLIN=.12;
 const CHANNEL_TOP=.02,SECOND_DEPTH=.035,MAIN_DEPTH=.06,MAIN_TOP=CHANNEL_TOP-SECOND_DEPTH,BEAM_TOP=MAIN_TOP-MAIN_DEPTH-PURLIN;
 export type FrameProfile={outline:[number,number][];holes:{x:number;y:number;r:number}[];column:number;width:number;ties:FrameTie[];joints:{x:number;y:number;angle:number;depth:number}[]};
 type FrameTie={x:number;y:number;r:number};
-type FrameInput={top:(x:number)=>number;kinks:number[];left:number;right:number;column:number;columnWidth:number;deep:number;tip:number;knee:[number,number];singleDirection?:number};
+type FrameInput={top:(x:number)=>number;kinks:number[];left:number;right:number;column:number;columnWidth:number;deep:number;tip:number;knee:[number,number];sharedCenterTie?:boolean};
 /** Side outline of one frame in its own x-y plane: straight H column, arched knees, tapered beam with rounded tips, round web holes. */
 export function frameProfile(o:FrameInput):FrameProfile{
  const {top,left,right,column:xc,columnWidth:cw,deep,tip}=o,a=xc+cw/2,b=xc-cw/2,G=GROUND;
@@ -34,9 +34,7 @@ export function frameProfile(o:FrameInput):FrameProfile{
  for(let x=endR+.45;x<right-.45;x+=.9)holes.push({x,y:mid(x),r:Math.min(.075,depth(x)*.27)});
  for(let x=endL-.45;x>left+.45;x-=.9)holes.push({x,y:mid(x),r:Math.min(.075,depth(x)*.27)});
  const tipInset=Math.min(.4,(right-left)*.1);
- const tieXs=o.singleDirection
-  ?[xc+((o.singleDirection>0?right:left)-xc)*.17,o.singleDirection>0?right-tipInset:left+tipInset]
-  :[left+tipInset,xc,right-tipInset];
+ const tieXs=o.sharedCenterTie?[left+tipInset,xc,right-tipInset]:[left+tipInset,right-tipInset];
  const ties=tieXs.map(x=>({x,y:mid(x),r:.055}));
  const knees=Math.min(cyL,cyR);for(let y=G+.7;y<knees-.3;y+=.65)holes.push({x:xc,y,r:Math.min(.08,cw*.22)});
  const joint=(x:number)=>({x,y:mid(x),angle:Math.atan((mid(x+.01)-mid(x))/.01),depth:depth(x)});
@@ -80,7 +78,8 @@ export function curvedProfile(o:{top:(x:number)=>number;width:number;sx:number})
  holes.push({x:L+(Q[0]-L)*.6,y:finTop-(finTop-Q[1])*.3,r:.06});
  const kept:FrameProfile['holes']=[];for(const h of holes)if(holeFits(out,h)&&kept.every(q=>Math.hypot(q.x-h.x,q.y-h.y)>q.r+h.r+.12))kept.push(h);
  const flip=(x:number)=>dir*x,ja=end+.15,angle=Math.atan((mid(ja+.01)-mid(ja))/.01);
- const ties=[xc+(R-xc)*.17,R-Math.min(.4,o.width*.1)].map(u=>({x:flip(u),y:mid(u),r:.055}));
+ const tieInset=Math.min(.4,(R-L)*.1);
+ const ties=[L+tieInset,R-tieInset].map(u=>({x:flip(u),y:mid(u),r:.055}));
  return {outline:out.map(([x,y])=>[flip(x),y]),holes:withTieHoles(kept.map(h=>({...h,x:flip(h.x)})),ties),column:flip(xc),width:cw,ties,joints:ja<R-.3?[{x:flip(ja),y:mid(ja),angle:dir*angle,depth:depth(ja)}]:[]};
 }
 function withTieHoles(holes:FrameTie[],ties:FrameTie[]){
@@ -136,13 +135,13 @@ export function carportModel(arrays:PVArray[]):CarportModel{
   let root:T.Matrix4,profile:FrameProfile,flange:number;
   if(mate){const ms=mate.surface!,D=Math.hypot(mate.x-a.x,mate.z-a.z),W=g.width,cx=(a.x+mate.x)/2,cz=(a.z+mate.z)/2;root=rootOf(cx,cz,g.yaw);
    const top=(x:number)=>(x<0?s.height+s.sx*(x+D/2):ms.height+ms.sx*(x-D/2))+BEAM_TOP;
-   profile=frameProfile({top,kinks:[0],left:-D/2-W/2-.03,right:D/2+W/2+.03,column:0,columnWidth:.45,deep:.5,tip:.16,knee:[1.2,1.2]});flange=.22;
+   profile=frameProfile({top,kinks:[0],left:-D/2-W/2-.03,right:D/2+W/2+.03,column:0,columnWidth:.45,deep:.5,tip:.16,knee:[1.2,1.2],sharedCenterTie:true});flange=.22;
    const low=Math.min(s.height+s.sx*W/2,ms.height-ms.sx*W/2);
    // The shared gutter runs below the open slot on the centre column line.
    m.gutters.push(root.clone().multiply(local(0,low-.13,0,1.4,1.2,g.depth+.2)));
   }else{root=rootOf(a.x,a.z,g.yaw);const W=g.width,dir=Math.sign(s.sx||1),xc=carportColumnX(W,s.sx);
    const top=(x:number)=>s.height+s.sx*x+BEAM_TOP;
-   profile=a.carportFrame==='curved'?curvedProfile({top,width:W,sx:s.sx}):frameProfile({top,kinks:[],left:-W/2-.03,right:W/2+.03,column:xc,columnWidth:.35,deep:.45,tip:.16,knee:dir>0?[.6,1.1]:[1.1,.6],singleDirection:dir});flange=.2;
+   profile=a.carportFrame==='curved'?curvedProfile({top,width:W,sx:s.sx}):frameProfile({top,kinks:[],left:-W/2-.03,right:W/2+.03,column:xc,columnWidth:.35,deep:.45,tip:.16,knee:dir>0?[.6,1.1]:[1.1,.6]});flange=.2;
   }
   const xc=profile.column,cw=profile.width;
   m.frames.push({profile,flange,matrices:stations.map(z=>root.clone().multiply(local(0,0,z)))});

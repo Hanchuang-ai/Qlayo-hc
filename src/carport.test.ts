@@ -133,7 +133,20 @@ it.each([false,true])('uses three vertical modules per wing and aligns longitudi
   expect(ties[0].x).toBeCloseTo(-ties[2].x);
  }else{
   expect(model.gutters).toHaveLength(0);
-  expect(ties[0].x).toBeGreaterThan(frame.profile.column);
-  expect(ties[1].x).toBeGreaterThan(ties[0].x);
+  expect(ties.map(t=>t.x)).toEqual([
+   expect.closeTo(-span.wing/2+.37),expect.closeTo(span.wing/2-.37),
+  ]);
  }
+});
+
+it.each([1,-1] as const)('keeps both curved single-carport ties at the mirrored beam ends (slope=%s)',slopeSign=>{
+ const carport={...defaultCarport,frame:'curved' as const,slopeSign,panelOrientation:'portrait' as const};
+ const span=carportSpan(carport,defaultModule);
+ const {arrays}=carportLayout({width:span.totalWidth,depth:12},[],{...options,carport});
+ const model=carportModel(arrays),profile=model.frames[0].profile;
+ expect(profile.ties.map(t=>t.x).sort((a,b)=>a-b)).toEqual([
+  expect.closeTo(-span.wing/2+.37),expect.closeTo(span.wing/2-.37),
+ ]);
+ expect(profile.ties.every(t=>profile.holes.some(h=>h.x===t.x&&h.y===t.y&&h.r>t.r))).toBe(true);
+ expect(model.gutters).toHaveLength(0);
 });
