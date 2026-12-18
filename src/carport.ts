@@ -3,11 +3,12 @@ import {defaultModule,initial,overlaps,validModule,type ModuleSpec,type Obstacle
 import {MIN_ROOF_SIDE,MAX_ROOF_SIDE} from './roof-limits';
 import {tx} from './i18n';
 import {solarCanopyLayout,validSolarCanopy,type SolarCanopy,type SolarCanopyOptions} from './solar-canopy';
+import type {RoofDesign} from './roof-project';
 import type {Footprint} from './polygon';
-export type CarportOptions={double:boolean;percent:number;clearance:number;startEnd?:'start'|'end';slopeSign?:1|-1;frame?:'curved';panelOrientation?:'portrait';canopy?:SolarCanopyOptions};
+export type CarportOptions={double:boolean;percent:number;clearance:number;startEnd?:'start'|'end';slopeSign?:1|-1;frame?:'curved';panelOrientation?:'portrait';referenceLength?:number;canopy?:SolarCanopyOptions};
 export const defaultCarport:CarportOptions={double:false,percent:Math.tan(6*Math.PI/180)*100,clearance:2.5};
 export const isSolarCanopy=(c:CarportOptions|undefined):c is SolarCanopy=>!!c?.canopy;
-export const validCarport=(c:CarportOptions)=>c&&(isSolarCanopy(c)?validSolarCanopy(c):c.canopy===undefined&&(c.panelOrientation===undefined||c.panelOrientation==='portrait')&&(c.frame===undefined||c.frame==='curved')&&(c.slopeSign===undefined||c.slopeSign===1||c.slopeSign===-1)&&typeof c.double==='boolean'&&(c.startEnd===undefined||c.startEnd==='start'||c.startEnd==='end')&&Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=30&&Number.isFinite(c.clearance)&&c.clearance>=2&&c.clearance<=10);
+export const validCarport=(c:CarportOptions)=>c&&(isSolarCanopy(c)?validSolarCanopy(c):c.canopy===undefined&&(c.referenceLength===undefined||Number.isFinite(c.referenceLength)&&c.referenceLength>=MIN_ROOF_SIDE&&c.referenceLength<=MAX_ROOF_SIDE)&&(c.panelOrientation===undefined||c.panelOrientation==='portrait')&&(c.frame===undefined||c.frame==='curved')&&(c.slopeSign===undefined||c.slopeSign===1||c.slopeSign===-1)&&typeof c.double==='boolean'&&(c.startEnd===undefined||c.startEnd==='start'||c.startEnd==='end')&&Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=30&&Number.isFinite(c.clearance)&&c.clearance>=2&&c.clearance<=10);
 // Clear slot between the inner panel edges above the shared gutter.
 const DOUBLE_CARPORT_GUTTER_OPENING=.2;
 export function carportSpan(c:CarportOptions,m:ModuleSpec){
@@ -16,10 +17,27 @@ export function carportSpan(c:CarportOptions,m:ModuleSpec){
  const slope=c.percent/100,k=1/Math.hypot(1,slope),wing=(columns*across+(columns-1)*m.gap)*k,centerGap=c.double?DOUBLE_CARPORT_GUTTER_OPENING:0;
  return {slope,wing,centerGap,columns,along,totalWidth:c.double?2*wing+centerGap:wing};
 }
+/** Fit the rectangular outline to full bands. Keep the original run length for future orientation changes. */
+export function fitCarportToModules(region:RoofDesign):RoofDesign{
+ const {carport,moduleSpec,roof}=region;
+ if(!carport||carport.canopy)return region;
+ const portrait=region.layoutOptions.portrait;
+ const {along,totalWidth}=carportSpan(carport,moduleSpec);
+ const referenceLength=carport.referenceLength??(portrait?roof.depth:roof.width);
+ const pitch=along+moduleSpec.gap;
+ const count=Math.floor((referenceLength+moduleSpec.gap+1e-7)/pitch);
+ const occupied=count*pitch-moduleSpec.gap;
+ const run=occupied>=MIN_ROOF_SIDE?Math.min(referenceLength,occupied):referenceLength;
+ const width=portrait?totalWidth:run,depth=portrait?run:totalWidth;
+ if(width===roof.width&&depth===roof.depth&&carport.referenceLength!==undefined)return region;
+ return {...region,carport:{...carport,referenceLength},roof:{...roof,width,depth}};
+}
+
 export function snapCarportLength(length:number,module:ModuleSpec,carport:CarportOptions=defaultCarport){
  const pitch=carportSpan(carport,module).along+module.gap;
- const min=Math.ceil(MIN_ROOF_SIDE/pitch),max=Math.floor(MAX_ROOF_SIDE/pitch);
- return Math.max(min,Math.min(max,Math.round(length/pitch)))*pitch;
+ const lastGap=carport.panelOrientation==='portrait'&&!carport.canopy?module.gap:0;
+ const min=Math.ceil((MIN_ROOF_SIDE+lastGap)/pitch),max=Math.floor((MAX_ROOF_SIDE+lastGap)/pitch);
+ return Math.max(min,Math.min(max,Math.round((length+lastGap)/pitch)))*pitch-lastGap;
 }
 /** Keep the chosen bearing and fit the drawn length to whole module pitches. */
 export function snapCarportEnd(start:Point,end:Point,module:ModuleSpec,metersPerPixel:number,carport:CarportOptions=defaultCarport):Point{

@@ -1,7 +1,7 @@
 import {carportModel} from './carport-frame';
 import {carportPitch,flipCarportSlope} from './roof-direction';
 import {it,expect} from 'vitest';
-import {carportBoundary,carportPortrait,carportLayout,carportSpan,defaultCarport,resizeCarportBounds,validCarport,snapCarportEnd,snapCarportLength} from './carport';
+import {carportBoundary,carportPortrait,carportLayout,carportSpan,fitCarportToModules,defaultCarport,resizeCarportBounds,validCarport,snapCarportEnd,snapCarportLength} from './carport';
 import {defaultModule,geometry,detect,footprint,overlaps} from './domain';
 import {carportFromPrevious,newRoof,worldArray} from './roof-project';
 import {parseWorkspace} from './workspace-file';
@@ -150,3 +150,29 @@ it.each([1,-1] as const)('keeps both curved single-carport ties at the mirrored 
  expect(profile.ties.every(t=>profile.holes.some(h=>h.x===t.x&&h.y===t.y&&h.r>t.r))).toBe(true);
  expect(model.gutters).toHaveLength(0);
 });
+
+it.each([[false,true],[true,true],[false,false],[true,false]])(
+ 'fits the vertical carport outline to the module field (double=%s, portrait axis=%s)',(double,portrait)=>{
+  const carport={...defaultCarport,double,panelOrientation:'portrait' as const};
+  const oldRoof=portrait?{width:double?10:7,depth:10}:{width:10,depth:double?10:7};
+  const base=carportFromPrevious(newRoof(),'车棚');
+  const region={...base,roof:oldRoof,carport,layoutOptions:{...base.layoutOptions,portrait}};
+  const fitted=fitCarportToModules(region);
+  const next=fitted.roof;
+  const {arrays}=carportLayout(next,[],{...options,carport,portrait});
+  const along=portrait?'depth':'width',across=portrait?'width':'depth';
+  expect(arrays[0].rows).toBe(8);
+  expect(next[along]).toBeCloseTo(geometry(arrays[0]).depth,9);
+  const panelWing=geometry(arrays[0]).width;
+  expect(next[across]).toBeCloseTo(double?2*panelWing+.2:panelWing,9);
+  expect(fitCarportToModules(fitted)).toBe(fitted);
+  const horizontal=fitCarportToModules({...fitted,carport:{...fitted.carport!,panelOrientation:undefined}});
+  const horizontalLayout=carportLayout(horizontal.roof,[],{...options,carport:horizontal.carport!,portrait});
+  expect(horizontal.roof[along]).toBeCloseTo(geometry(horizontalLayout.arrays[0]).depth,9);
+  expect(horizontalLayout.arrays[0].columns).toBe(5);
+  const back=fitCarportToModules({...horizontal,carport:{...horizontal.carport!,panelOrientation:'portrait'}});
+  expect(back.roof).toEqual(next);
+  expect(back.carport!.referenceLength).toBe(10);
+  const snapped=snapCarportLength(10,defaultModule,carport);
+  expect(snapCarportLength(snapped,defaultModule,carport)).toBe(snapped);
+ });
