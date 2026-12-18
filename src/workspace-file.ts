@@ -76,6 +76,21 @@ type DesktopProjectFiles={
  copyProjectPath?:(path:string)=>Promise<void>;
 };
 export const desktopProjectFiles=()=>(window as Window&{qlayoDesktop?:DesktopProjectFiles}).qlayoDesktop;
+type DesktopImageFiles={saveImage?:(dataUrl:string,suggestedName:string)=>Promise<{name:string;path?:string}|null>};
+/** Save an exported PNG as the user chooses (desktop save dialog, browser file picker, or download fallback). */
+export async function saveImageFile(dataUrl:string,suggestedName:string):Promise<boolean>{
+ const desktop=desktopProjectFiles() as (DesktopProjectFiles&DesktopImageFiles)|undefined;
+ if(desktop?.saveImage){const saved=await desktop.saveImage(dataUrl,suggestedName);return !!saved;}
+ const picker=(window as unknown as {showSaveFilePicker?:(options:unknown)=>Promise<SaveHandle>}).showSaveFilePicker;
+ if(picker){
+  try{
+   const handle=await picker.call(window,{suggestedName,types:[{description:tx('PNG 图片'),accept:{'image/png':['.png']}}],excludeAcceptAllOption:true});
+   const blob=await (await fetch(dataUrl)).blob();
+   const file=await handle.createWritable();await file.write(blob);await file.close();return true;
+  }catch(e){if(e instanceof DOMException&&e.name==='AbortError')return false;throw e;}
+ }
+ const link=document.createElement('a');link.href=dataUrl;link.download=suggestedName;link.click();return true;
+}
 export async function downloadWorkspace(p:WorkspaceFile,target?:WorkspaceSaveTarget):Promise<string|null>{
  const suggestedName=target?.name??`${p.name.replace(/[\\/:*?"<>|]/g,'_')||tx('光伏方案')}.json`;
  const desktop=desktopProjectFiles();

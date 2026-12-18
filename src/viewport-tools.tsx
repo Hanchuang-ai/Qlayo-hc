@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon} from './workbench-ui';
 import {AlignMenuButton} from './canvas-selection';
@@ -228,13 +228,26 @@ export function CanvasOverview({total,regionCount}:{total:{count:number;capacity
  </div>;
 }
 
-/** Bottom-right per-roof statistics table (roof / module count / capacity / roof area + total). */
-export function CanvasCapacityTable({roofs}:{roofs:RoofDesign[]}){
+/** Bottom-right per-roof statistics table (roof / module count / capacity / roof area + total).
+ * Shows every row by default and can be resized by dragging its bottom-left corner diagonally. */
+export function CanvasCapacityTable({roofs,projectName}:{roofs:RoofDesign[];projectName?:string}){
+ const [size,setSize]=useState<{width:number;height:number}|undefined>();
+ const [scale,setScale]=useState(1);
+ const drag=useRef<{x:number;y:number;width:number;height:number;scale:number}|undefined>(undefined);
+ const ref=useRef<HTMLDivElement>(null);
  const rows=projectStatistics(roofs.filter(r=>!r.shadingOnly)).regions.map(r=>({
   name:r.name,count:r.count,capacity:r.capacity,area:r.isCarport?r.carportArea:r.slopeArea,
  }));
  const sum=(k:'count'|'capacity'|'area')=>rows.reduce((s,r)=>s+r[k],0);
- return <div className="canvas-capacity-table" role="table" aria-label={tx('装机量统计')}>
+ const style={...(size?{width:size.width,height:size.height}:{}),'--cap-scale':String(scale)} as CSSProperties;
+ return <div ref={ref} className="canvas-capacity-table" role="table" aria-label={tx('装机量统计')} style={style}>
+  <div className="canvas-capacity-resize" role="separator" aria-label={tx('拖动调整尺寸')}
+   onPointerDown={e=>{const el=ref.current;if(!el)return;const r=el.getBoundingClientRect();drag.current={x:e.clientX,y:e.clientY,width:r.width,height:r.height,scale};e.currentTarget.setPointerCapture(e.pointerId);}}
+   onPointerMove={e=>{const d=drag.current;if(!d)return;const width=Math.max(200,d.width+d.x-e.clientX),height=Math.max(120,d.height+d.y-e.clientY);setSize({width,height});setScale(Math.max(.75,Math.min(2.2,d.scale*width/Math.max(1,d.width))));}}
+   onPointerUp={e=>{drag.current=undefined;e.currentTarget.releasePointerCapture(e.pointerId);}}
+   onPointerCancel={()=>{drag.current=undefined;}}
+  />
+  {projectName?.trim()&&<div className="canvas-capacity-project">{projectName.trim()}</div>}
   <table>
    <thead><tr><th scope="col">{tx('屋顶')}</th><th scope="col">{tx('数量')}</th><th scope="col">{tx('容量 kWp')}</th><th scope="col">{tx('面积 ㎡')}</th></tr></thead>
    <tbody>{rows.map(r=><tr key={r.name}><td>{r.name}</td><td>{r.count}</td><td>{r.capacity.toFixed(2)}</td><td>{r.area.toFixed(0)}</td></tr>)}</tbody>

@@ -1,5 +1,5 @@
 import {createPortal} from 'react-dom';
-import {Fragment,type ReactNode} from 'react';
+import {Fragment,useEffect,type ReactNode} from 'react';
 import {footprintArea,signedArea} from './polygon';
 import {panelOrientation,projectStatistics} from './project-statistics';
 import {defaultModule,type PVArray} from './domain';
@@ -38,6 +38,8 @@ export function LayoutReport({name,roofs,pending,onClose,voltageLevel='low',addr
  voltageLevel?:VoltageLevel;address?:string;effectImage?:string;reportFormat?:LayoutReportFormat;
 }){
  useDialog('.layout-report-dialog',true,onClose);
+ // Print/“另存为 PDF” uses document.title as the default file name.
+ useEffect(()=>{const previous=document.title;document.title=tx('{0}光伏报告',name.trim()||tx('屋面方案'));return()=>{document.title=previous;};},[name]);
  const activeRoofs=roofs.filter(r=>!r.shadingOnly);
  const regionMetrics=(roof:RoofDesign,arrays:PVArray[],area:number):RegionMetrics=>{
   let count=0,capacity=0,moduleArea=0;
@@ -112,16 +114,18 @@ export function LayoutReport({name,roofs,pending,onClose,voltageLevel='low',addr
      </div>
     </header>
 
+    <section className="report-section report-section-cover report-effect-break">
+     <Section num="一" title={tx('三维布置效果')}/>
+     <div className="layout-report-effect">{effectImage?<img src={effectImage} alt={tx('三维布置效果')}/>:<span className="layout-report-effect-empty">{tx('三维效果图生成中…')}</span>}</div>
+    </section>
+
     <section className="report-section">
-     <Section num="一" title={tx('项目概况与关键指标')}/>
+     <Section num="二" title={tx('项目概况与关键指标')}/>
      <div className="layout-report-kpis">
       {kpis.map(k=><div key={k.label} className="layout-report-kpi"><dt>{k.label}</dt><dd>{k.value}<small>{k.unit}</small></dd></div>)}
      </div>
      <p className="layout-report-note">{tx('屋面面积按实际轮廓及坡面展开面积计算；光伏占用面积为组件投影到屋面上的面积合计。数量与装机量按当前布置统计。此报告用于前期方案估算。')}</p>
-    </section>
-
-    <section className="report-section">
-     <Section num="二" title={tx('屋面明细与项目合计')}/>
+     <h3 className="report-subhead">{tx('屋面明细与项目合计')}</h3>
      {groups.length?<div className="layout-report-table"><table>
       <thead><tr><th scope="col">{tx('区域名称')}</th>{columns.map(c=><th scope="col" key={c.key}>{c.label}<small>{c.unit}</small></th>)}{summary&&<th scope="col">{summary.label}<small>{summary.unit}</small></th>}{detail&&<th scope="col">{detail.label}</th>}</tr></thead>
       {groups.map(group=><tbody key={group.label}>
@@ -136,20 +140,15 @@ export function LayoutReport({name,roofs,pending,onClose,voltageLevel='low',addr
      {reportFormat&&<p className="layout-report-area-note">{reportFormat.note}</p>}
     </section>
 
-    <section className="report-section">
-     <Section num="三" title={tx('三维布置效果')}/>
-     <div className="layout-report-effect">{effectImage?<img src={effectImage} alt={tx('三维布置效果')}/>:<span className="layout-report-effect-empty">{tx('三维效果图生成中…')}</span>}</div>
-    </section>
-
     <section className="report-section report-keep-together">
-     <Section num="四" title={tx('光伏系统图')}/>
+     <Section num="三" title={tx('光伏系统图')}/>
      <p className="layout-report-note">{level==='low'?tx('本方案为低压（400V）并网，系统拓扑与连接顺序如下：'):tx('本方案为高压（10kV）并网，经升压箱变接入，系统拓扑如下：')}</p>
      <div className="layout-report-flow">{flow.map((step,i)=><span key={i} className="layout-report-flow-node" style={{borderColor:flowColors[i]??'#5c6470'}}>{i+1}. {step}</span>)}</div>
      <p className="layout-report-note">{tx('上图为并网系统示意，仅表示各环节的层级关系与连接顺序；具体接线、设备选型与并网方式以施工图及并网批复为准。')}</p>
     </section>
 
     <section className="report-section">
-     <Section num="五" title={tx('逆变器选型')}/>
+     <Section num="四" title={tx('逆变器选型')}/>
      <p className="layout-report-note">{tx('容配比 = 组件直流总容量 ÷ 逆变器交流额定容量，本方案取 {0}；各屋顶独立配置后汇总，接入电压等级 {1}。',INVERTER_RATIO,level==='low'?'400V':'10kV')}</p>
      <div className="layout-report-table"><table>
       <thead><tr><th scope="col">{tx('屋面')}</th><th scope="col">{tx('直流容量 kWp')}</th><th scope="col">{tx('所需交流 kW')}</th><th scope="col">{tx('选用型号')}</th><th scope="col">{tx('台数')}</th><th scope="col">{tx('配置交流 kW')}</th><th scope="col">{tx('实际容配比')}</th></tr></thead>
@@ -160,7 +159,7 @@ export function LayoutReport({name,roofs,pending,onClose,voltageLevel='low',addr
 
     <section className="report-section report-keep-with-table">
      <div className="report-block">
-     <Section num="六" title={tx('并网点与箱变')}/>
+     <Section num="五" title={tx('并网点与箱变')}/>
      <p className="layout-report-note">{level==='low'?tx('低压并网 · 单相交流不超过 400 kW，每个并网点可挂多台并网柜，不配置箱变，直接经并网柜接入企业配电房；直流容量不超过交流 1.2 倍。'):tx('高压并网 · 经升压箱变接入，每台箱变容量按并网点交流容量就近取标准档位；直流容量不超过交流 1.2 倍。')}</p>
      <div className="layout-report-table"><table>
       <thead><tr><th scope="col">{tx('并网点')}</th><th scope="col">{tx('交流 kW')}</th><th scope="col">{tx('并网柜')}</th><th scope="col">{tx('单柜 kW')}</th>{level==='high'&&<th scope="col">{tx('箱变 kVA')}</th>}<th scope="col">{tx('直流 kWp')}</th></tr></thead>
@@ -170,7 +169,7 @@ export function LayoutReport({name,roofs,pending,onClose,voltageLevel='low',addr
     </section>
 
     <section className="report-section report-keep-with-table">
-     <Section num="七" title={tx('25 年发电量预测')}/>
+     <Section num="六" title={tx('25 年发电量预测')}/>
      <p className="layout-report-note">{tx('基础年发电量 {0} 万 kWh（＝第 1 年理论发电量，不衰减）；自第 2 年起首年衰减率 1.0%，此后每年递增 0.3%，各年再乘发电效率 PR 85.0%。',gen.base.toFixed(2))}</p>
      <div className="layout-report-table"><table>
       <thead><tr><th scope="col">{tx('年份')}</th><th scope="col">{tx('当年发电量 万kWh')}</th><th scope="col">{tx('累计发电量 万kWh')}</th></tr></thead>

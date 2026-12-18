@@ -34,3 +34,8 @@
 .canvas-rotate-action{height:30px;min-height:30px;padding:0 10px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface-slot);color:var(--pv-text);font:500 12px/18px var(--pv-font-sans);display:flex;align-items:center;justify-content:center;gap:6px}
 .canvas-rotate-action:hover:not(:disabled){background:var(--pv-surface-hover);border-color:var(--pv-border-strong)}
 .canvas-rotate-action .ui-icon[data-icon]{width:15px!important;height:15px!important;color:var(--pv-text-secondary)}
+
+/* Subtle exit control shown while the top toolbar is hidden in preview mode. */
+.preview-exit{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:21;display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border:1px solid var(--pv-border);border-radius:13px;background:rgba(255,255,255,.55);color:var(--pv-text-secondary);font-size:11px;font-weight:600;cursor:pointer;opacity:.45;backdrop-filter:blur(8px);transition:opacity .15s,background .15s}
+.preview-exit:hover,.preview-exit:focus-visible{opacity:1;background:rgba(255,255,255,.94);color:var(--pv-text)}
+.preview-exit .ui-icon[data-icon]{width:13px;height:13px}

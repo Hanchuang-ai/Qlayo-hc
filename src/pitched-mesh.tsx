@@ -4,7 +4,7 @@ import type {SceneSite} from './domain';
 import {factorySpec,factoryDoorSide} from './factory-spec';
 import {factoryRoofTexture} from './factory-material';
 import type {MetalRoofFinish} from './render-material-options';
-import {MaquetteWallMaterial} from './maquette-material';
+import {MaquetteWallMaterial,visualParapetHeight} from './maquette-material';
 import {canvasStyle} from './canvas-style';
 import {gableParapetShell,pitchSkinOffset} from './gable-parapet';
 import {gableCustomShell,gableOuterLoop,gablePlanLines} from './gable-geometry';
@@ -15,18 +15,19 @@ const colors={wall:'#f6f7f8',frame:'#475569',glass:'#334155',door:'#cbd5e1',cano
 const maquetteColors={wall:'#d4d8de',frame:'#64748b',glass:'#999f9e',door:'#e2e5ea',canopy:'#e5e8ec',steel:'#969c9c'};
 export function PitchedMesh({site:r,northAngle=0,roofFinish='varied',maquette=false,showShadows=false,selected=false,siteId,attached}:{site:SceneSite;northAngle?:number;roofFinish?:MetalRoofFinish;maquette?:boolean;showShadows?:boolean;selected?:boolean;siteId?:string;attached?:ContactSolid[]}){
  const customGable=r.pitch?.kind==='gable'&&(!!r.outline||!!r.pitch.spans);
- const hasParapet=maquette&&r.pitch?.kind==='gable'&&r.wallHeight>0;
+ const parapet=visualParapetHeight(r.wallHeight);
+ const hasParapet=maquette&&r.pitch?.kind==='gable'&&parapet>0;
  const spec=useMemo(()=>{
   if(customGable){
-   const {top,walls,uv,length,span}=gableCustomShell(r,r.pitch!,maquette?r.wallHeight:0);
+   const {top,walls,uv,length,span}=gableCustomShell(r,r.pitch!,maquette?parapet:0);
    return {roof:top,walls,uv,boxes:[],length,span};
   }
   if(hasParapet){
-   const {top,walls}=gableParapetShell(r,r.pitch!,r.wallHeight);
+   const {top,walls}=gableParapetShell(r,r.pitch!,parapet);
    return {roof:top,walls,uv:[],boxes:[],length:r.width,span:r.depth};
   }
   return factorySpec(r.width,r.depth,r.pitch!,factoryDoorSide(r.pitch!.axis,r.yaw,northAngle),{openings:!maquette});
- },[r.width,r.depth,r.outline,r.pitch,r.wallHeight,r.yaw,northAngle,maquette,hasParapet,customGable]);
+ },[r.width,r.depth,r.outline,r.pitch,r.wallHeight,parapet,r.yaw,northAngle,maquette,hasParapet,customGable]);
  const texture=useMemo(()=>maquette?null:factoryRoofTexture(spec.length,spec.span,roofFinish,false),[spec.length,spec.span,roofFinish,maquette]);
  useEffect(()=>()=>texture?.dispose(),[texture]);
 
@@ -97,7 +98,7 @@ export function PitchedMesh({site:r,northAngle=0,roofFinish='varied',maquette=fa
    <shadowMaterial color="#777d79" opacity={0.20} depthWrite={false} side={DoubleSide} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1}/>
   </mesh>}
   <mesh geometry={wallGeo} castShadow receiveShadow userData={pickData}>
-   {maquette?<MaquetteWallMaterial doubleSide shading={!!r.shadingOnly}/>:<meshStandardMaterial color={r.shadingOnly?'#adb5be':palette.wall} roughness={.88} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} side={DoubleSide}/>}
+   {maquette?<MaquetteWallMaterial doubleSide shading={!!r.shadingOnly} facadeHeight={r.shadingOnly?0:(r.pitch?.eave??0)} groundY={-3.5}/>:<meshStandardMaterial color={r.shadingOnly?'#adb5be':palette.wall} roughness={.88} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} side={DoubleSide}/>}
   </mesh>
   {maquette&&roofEdges&&<lineSegments geometry={roofEdges}><lineBasicMaterial color={edgeColor} transparent opacity={edgeOpacity} toneMapped={false} depthWrite={false}/></lineSegments>}
   {maquette&&wallEdges&&<lineSegments geometry={wallEdges}><lineBasicMaterial color={edgeColor} transparent opacity={edgeOpacity} toneMapped={false} depthWrite={false}/></lineSegments>}

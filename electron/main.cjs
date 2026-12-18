@@ -83,6 +83,19 @@ async function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   ipcMain.handle('project:save', saveProject);
+  ipcMain.handle('image:save', async (event, { dataUrl, suggestedName } = {}) => {
+    if (!fromWorkbench(event)) throw new Error('无法确认保存请求来源。');
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) throw new Error('图片数据无效。');
+    const stem = String(suggestedName || '布置图').replace(/\.png$/i, '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 120);
+    const result = await dialog.showSaveDialog(window, {
+      title: '保存布置图', defaultPath: path.join(app.getPath('pictures'), stem + '.png'),
+      filters: [{ name: 'PNG 图片', extensions: ['png'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    const file = /\.png$/i.test(result.filePath) ? result.filePath : result.filePath + '.png';
+    await writeFile(file, Buffer.from(dataUrl.slice('data:image/png;base64,'.length), 'base64'));
+    return { name: path.basename(file), path: file };
+  });
   ipcMain.handle('project:copy-path', (event, filePath) => {
     if (!fromWorkbench(event) || typeof filePath !== 'string' || !path.isAbsolute(filePath)) throw new Error('项目路径无效。');
     clipboard.writeText(filePath);

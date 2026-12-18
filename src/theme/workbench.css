@@ -702,11 +702,14 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 .kpi-item span{font-family:var(--pv-font-mono);font-size:11px;color:var(--pv-text-tertiary)}
 .kpi-sep{width:1px;height:16px;background:var(--pv-border)}
 
-.canvas-capacity-table{align-self:flex-end;box-sizing:border-box;max-height:min(46vh,340px);overflow:auto;padding:8px 10px;background:rgba(255,255,255,.9);border:1px solid var(--pv-border);border-radius:8px;backdrop-filter:blur(12px);box-shadow:var(--pv-shadow-island)}
-.canvas-capacity-table table{border-collapse:collapse;font-size:clamp(10px,1.05vw,12px);font-variant-numeric:tabular-nums;line-height:1.5}
-.canvas-capacity-table th,.canvas-capacity-table td{padding:2px 8px;text-align:right;white-space:nowrap;color:var(--pv-text)}
+.canvas-capacity-table{align-self:flex-end;box-sizing:border-box;position:relative;max-height:none;overflow:auto;padding:8px 10px;background:rgba(255,255,255,.9);border:1px solid var(--pv-border);border-radius:8px;backdrop-filter:blur(12px);box-shadow:var(--pv-shadow-island)}
+.canvas-capacity-project{margin:0 0 6px;padding-bottom:5px;border-bottom:1px solid var(--pv-border-strong);font-size:calc(clamp(11px,.95vw,13px)*var(--cap-scale,1));line-height:1.35;font-weight:700;color:var(--pv-text);overflow-wrap:anywhere}
+.canvas-capacity-resize{position:absolute;left:-1px;top:-1px;width:16px;height:16px;cursor:nwse-resize;touch-action:none}
+.canvas-capacity-resize::after{content:"";position:absolute;inset:3px;border-left:2px solid var(--pv-border-strong);border-top:2px solid var(--pv-border-strong);border-radius:2px}
+.canvas-capacity-table table{border-collapse:collapse;font-size:calc(clamp(10px,1.05vw,12px)*var(--cap-scale,1));font-variant-numeric:tabular-nums;line-height:1.5}
+.canvas-capacity-table th,.canvas-capacity-table td{padding:calc(2px*var(--cap-scale,1)) calc(8px*var(--cap-scale,1));text-align:right;white-space:nowrap;color:var(--pv-text)}
 .canvas-capacity-table th:first-child,.canvas-capacity-table td:first-child{text-align:left}
-.canvas-capacity-table thead th{font-weight:600;color:var(--pv-text-secondary);border-bottom:1px solid var(--pv-border-strong);font-size:clamp(9px,.95vw,11px)}
+.canvas-capacity-table thead th{font-weight:600;color:var(--pv-text-secondary);border-bottom:1px solid var(--pv-border-strong);font-size:calc(clamp(9px,.95vw,11px)*var(--cap-scale,1))}
 .canvas-capacity-table tbody td{border-bottom:1px solid var(--pv-divider)}
 .canvas-capacity-table tfoot td{font-weight:700;border-top:1px solid var(--pv-border-strong)}
 

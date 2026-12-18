@@ -11,6 +11,7 @@ export const isSolarCanopy=(c:CarportOptions|undefined):c is SolarCanopy=>!!c?.c
 export const validCarport=(c:CarportOptions)=>c&&(isSolarCanopy(c)?validSolarCanopy(c):c.canopy===undefined&&(c.referenceLength===undefined||Number.isFinite(c.referenceLength)&&c.referenceLength>=MIN_ROOF_SIDE&&c.referenceLength<=MAX_ROOF_SIDE)&&(c.panelOrientation===undefined||c.panelOrientation==='portrait')&&(c.frame===undefined||c.frame==='curved')&&(c.slopeSign===undefined||c.slopeSign===1||c.slopeSign===-1)&&typeof c.double==='boolean'&&(c.startEnd===undefined||c.startEnd==='start'||c.startEnd==='end')&&Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=30&&Number.isFinite(c.clearance)&&c.clearance>=2&&c.clearance<=10);
 // Clear slot between the inner panel edges above the shared gutter.
 const DOUBLE_CARPORT_GUTTER_OPENING=.2;
+export type CarportLayoutResult={arrays:PVArray[];count:number;capped:boolean;rowGap:number;actual:number;recommended:number;shortened:boolean;/** Table runs vetoed by neighbouring-roof winter shadows. */shadowSkipped:number};
 export function carportSpan(c:CarportOptions,m:ModuleSpec){
  const vertical=c.panelOrientation==='portrait';
  const columns=vertical?3:5,across=vertical?m.length:m.width,along=vertical?m.width:m.length;
@@ -46,15 +47,15 @@ export function snapCarportEnd(start:Point,end:Point,module:ModuleSpec,metersPer
  const scale=snapCarportLength(distance,module,carport)/distance;
  return {x:start.x+dx*scale,z:start.z+dz*scale};
 }
-export function carportLayout(roof:Footprint,obstacles:Obstacle[],options:{carport:CarportOptions;module?:ModuleSpec;portrait:boolean;edge:number;gap:number;limit?:number;roofYaw?:number;neighborBlocked?:(array:PVArray)=>boolean}){
+export function carportLayout(roof:Footprint,obstacles:Obstacle[],options:{carport:CarportOptions;module?:ModuleSpec;portrait:boolean;edge:number;gap:number;limit?:number;roofYaw?:number;neighborBlocked?:(array:PVArray)=>boolean}):CarportLayoutResult{
  const {carport:c,edge,gap}=options,m=options.module??defaultModule,limit=options.limit??MAX_PROJECT_PANELS;
- if(isSolarCanopy(c))return solarCanopyLayout(roof,obstacles,{...options,carport:c});
+ if(isSolarCanopy(c))return {...solarCanopyLayout(roof,obstacles,{...options,carport:c}),shadowSkipped:0};
  if(!validCarport(c)||!validModule(m)||m.kind==='lightweight'||![roof.width,roof.depth,edge,gap].every(Number.isFinite)||roof.width<=0||roof.depth<=0||edge<0||gap<0||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('车棚须使用标准组件，请检查车棚参数'));
  const {slope,wing,centerGap,columns,along,totalWidth}=carportSpan(c,m);
  const turned=!options.portrait,local=(x:number,z:number)=>turned?{x:-z,z:x}:{x,z};
  const d=turned?roof.width:roof.depth,groupCount=columns*(c.double?2:1);
- const arrays:PVArray[]=[];let count=0;
- const result=(capped=false)=>({arrays,count,capped,rowGap:0,actual:0,recommended:0,shortened:false});
+ const arrays:PVArray[]=[];let count=0,shadowSkipped=0;
+ const result=(capped=false):CarportLayoutResult=>({arrays,count,capped,rowGap:0,actual:0,recommended:0,shortened:false,shadowSkipped});
  const signs=c.double?[-1,1]:[c.slopeSign??1];
  const wingAt=(x:number,z:number,sign:number,rows:number):PVArray=>{
   const offset=c.double?sign*(wing+centerGap)/2:0,pos=local(x+offset,z);
@@ -70,7 +71,8 @@ export function carportLayout(roof:Footprint,obstacles:Obstacle[],options:{carpo
   for(let distance=along/2;distance+along/2<=d+1e-7;distance+=along+m.gap){
    const z=direction*(-d/2+distance);
    const rect={...local(x,z),width:totalWidth,depth:along,yaw:turned?-Math.PI/2:0};
-   if(obstacles.some(o=>overlaps(rect,o))||options.neighborBlocked&&signs.some(sign=>options.neighborBlocked!(wingAt(x,z,sign,1)))){flush();continue;}
+   const blockedByNeighbor=!!options.neighborBlocked&&signs.some(sign=>options.neighborBlocked!(wingAt(x,z,sign,1)));
+   if(obstacles.some(o=>overlaps(rect,o))||blockedByNeighbor){flush();if(blockedByNeighbor)shadowSkipped++;continue;}
    if(count+groupCount>limit){flush();return result(true);}
    run.push(z);count+=groupCount;
   }

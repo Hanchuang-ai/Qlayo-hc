@@ -42,7 +42,6 @@ import { usePdfPatch, type PdfViewport } from './pdf-patch';
 import type { PerformanceTrial } from "./render-options";
 import {coreEdition,tx} from './i18n';
 import {MeasureLayer,type MeasureControl} from './canvas-measure';
-import {placePlanLabels,type LabelSize} from './plan-label-layout';
 import type {SceneSite} from './domain';
 
 function PitchStroke({length,unit,tone='#18191c',opacity=1,order=10001}:{length:number;unit:number;tone?:string;opacity?:number;order?:number}){
@@ -70,9 +69,9 @@ function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number
   })}
  </group>;
 }
-const PLAN_TAG_HEIGHT=36;
-const planNameFont='700 30px "Inter Variable","Segoe UI",sans-serif';
-const planCapacityFont='700 30px "SFMono-Regular",Consolas,monospace';
+const PLAN_TAG_HEIGHT=24;
+const planNameFont='700 20px "Inter Variable","Segoe UI",sans-serif';
+const planCapacityFont='700 20px "SFMono-Regular",Consolas,monospace';
 function tagMetrics(ctx:CanvasRenderingContext2D,name:string,capacity:string){
  ctx.font=planNameFont;
  const nameWidth=Math.ceil(ctx.measureText(name).width/2+18);
@@ -80,7 +79,7 @@ function tagMetrics(ctx:CanvasRenderingContext2D,name:string,capacity:string){
  const capacityWidth=capacity?Math.ceil(ctx.measureText(capacity).width/2+18):0;
  return {nameWidth,capacityWidth,width:nameWidth+(capacityWidth?6+capacityWidth:0)};
 }
-const planNumberFont=(carport:boolean)=>carport?'italic 700 24px Georgia, serif':'600 22px "Inter Variable","Segoe UI",sans-serif';
+const planNumberFont=(carport:boolean)=>carport?'italic 700 16px Georgia, serif':'600 15px "Inter Variable","Segoe UI",sans-serif';
 function SiteTag({name,number,carport=false,capacity,position,unit,selected,badgeOnLeft,overPanels=false,siteId}:{
  name?:string;number?:string;carport?:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;overPanels?:boolean;siteId?:string;
 }){
@@ -132,54 +131,31 @@ function SiteTag({name,number,carport=false,capacity,position,unit,selected,badg
  return <sprite position={position} scale={[unit*width,unit*PLAN_TAG_HEIGHT,1]} renderOrder={11000} userData={siteId?{siteTagId:siteId}:undefined}><spriteMaterial map={texture} toneMapped={false} transparent depthTest={false} depthWrite={false}/></sprite>;
 }
 type PlanView={x:number;z:number;span:number};
-function PlanSiteLabels({sites,referenceSites,selectedId,pickedIds,view,fitView,width,height,viewRotation=0}:{
- sites:SceneSite[];referenceSites:SceneSite[];selectedId?:string;pickedIds?:string[];view:PlanView;fitView:PlanView;width:number;height:number;viewRotation?:number;
+function PlanSiteLabels({sites,selectedId,pickedIds,view,width,height,viewRotation=0}:{
+ sites:SceneSite[];selectedId?:string;pickedIds?:string[];view:PlanView;width:number;height:number;viewRotation?:number;
 }){
  const visibleSites=useMemo(()=>sites.filter(s=>!s.shadingOnly),[sites]);
- const visibleRef=useMemo(()=>referenceSites.filter(s=>!s.shadingOnly),[referenceSites]);
- const tags=useMemo(()=>{
-  const ctx=document.createElement('canvas').getContext('2d')!;
-  return visibleSites.map((site,index)=>{
-   const carport=!!site.carport,capacity=site.capacity&&site.capacity>0?site.capacity.toFixed(1)+' kWp':'';
-   const name=site.name||String(site.planNumber??index+1).padStart(2,'0');
-   const selected=selectedId===site.id||!!pickedIds?.includes(site.id);
-   const {nameWidth,width}=tagMetrics(ctx,name,capacity);
-   const sizes:LabelSize[]=[{width:nameWidth,height:PLAN_TAG_HEIGHT,minRoofSize:4,withCapacity:false}];
-   if(capacity)sizes.unshift({width,height:PLAN_TAG_HEIGHT,minRoofSize:64,withCapacity:true});
-   return {id:site.id,name,carport,capacity,selected,sizes,outline:corners(site)};
-  });
- },[visibleSites,selectedId,pickedIds]);
- const {x:fitX,z:fitZ,span:fitSpan}=fitView;
- const rad=viewRotation*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
- const toScreen=(p:{x:number;z:number},origin:{x:number;z:number},unit:number)=>({
-  x:((p.x-origin.x)*cos-(p.z-origin.z)*sin)/unit+width/2,
-  z:((p.x-origin.x)*sin+(p.z-origin.z)*cos)/unit+height/2,
- });
- const preferred=useMemo(()=>{
-  if(!width||!height)return new Map();
-  const unit=fitSpan/height;
-  const projected=visibleRef.map(site=>{
-   const outline=corners(site).map(p=>toScreen(p,{x:fitX,z:fitZ},unit));
-   return {id:site.id,outline,selected:false,sizes:[{width:PLAN_TAG_HEIGHT,height:PLAN_TAG_HEIGHT,minRoofSize:4,withCapacity:false}]};
-  });
-  return new Map(placePlanLabels(projected,width,height).map(label=>[label.id,label.side]));
- },[visibleRef,fitX,fitZ,fitSpan,width,height,viewRotation]);
  if(!width||!height)return null;
  const unit=view.span/height;
- const projected=tags.map(tag=>({...tag,outline:tag.outline.map(p=>toScreen(p,view,unit))}));
- const byId=new Map(tags.map(tag=>[tag.id,tag]));
- const center=toScreen({x:fitX,z:fitZ},view,unit);
- return placePlanLabels(projected,width,height,preferred,center).map(label=>{
-  const tag=byId.get(label.id)!;
-  const world=(p:{x:number;z:number}):[number,number,number]=>{
-   const ox=(p.x-width/2)*unit,oy=(p.z-height/2)*unit;
-   return [view.x+ox*cos+oy*sin,.6,view.z-ox*sin+oy*cos];
-  };
-  return <group key={tag.id}>
-   <Lines points={label.leader.flatMap(world)} color="#737e86" opacity={tag.selected?.52:.35} depthTest={false} order={10980}/>
-   <SiteTag name={tag.name} capacity={label.size.withCapacity?tag.capacity:''} selected={tag.selected} position={world(label.center)} unit={unit} badgeOnLeft={label.side==='left'}/>
-  </group>;
+ const rad=viewRotation*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
+ const toScreen=(p:{x:number;z:number})=>({
+  x:((p.x-view.x)*cos-(p.z-view.z)*sin)/unit+width/2,
+  z:((p.x-view.x)*sin+(p.z-view.z)*cos)/unit+height/2,
  });
+ const world=(p:{x:number;z:number}):[number,number,number]=>{
+  const ox=(p.x-width/2)*unit,oy=(p.z-height/2)*unit;
+  return [view.x+ox*cos+oy*sin,.6,view.z-ox*sin+oy*cos];
+ };
+ return <>{visibleSites.map((site,index)=>{
+  const selected=selectedId===site.id||!!pickedIds?.includes(site.id);
+  const name=site.name||String(site.planNumber??index+1).padStart(2,'0');
+  // Anchor the label at the interior point farthest from the roof edges, so each tag stays
+  // glued to its own roof regardless of capacity or layout changes.
+  const center=footprintCenter({width:site.width,depth:site.depth,outline:site.outline});
+  const cy=Math.cos(site.yaw),sy=Math.sin(site.yaw);
+  const anchor={x:site.x+center.x*cy+center.z*sy,z:site.z-center.x*sy+center.z*cy};
+  return <SiteTag key={site.id} name={name} capacity="" selected={selected} position={world(toScreen(anchor))} unit={unit} badgeOnLeft={false} siteId={site.id}/>;
+ })}</>;
 }
 function CadDimensionText({text,position,unit,angle}:{text:string;position:[number,number,number];unit:number;angle:number}){
  const {texture,width}=useMemo(()=>{const c=document.createElement('canvas');const ctx=c.getContext('2d')!;ctx.font='52px Arial';const width=Math.ceil(ctx.measureText(text).width)+8;c.width=width;c.height=72;ctx.font='52px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#27343b';ctx.fillText(text,width/2,36);const texture=new THREE.CanvasTexture(c);return {texture,width};},[text]);
@@ -466,15 +442,36 @@ function Scene(input: ViewProps) {
   const opaquePlan=props.visual?.planFill==='opaque';
   useEffect(()=>{
     input.onCaptureReady?.(options=>{
-      if(latest.current.mode==='3d'&&!sceneReady(scene))throw new Error(tx('三维材质正在加载，请稍后再导出'));
       if(!options){
-        const base=latest.current.baseImage;
-        if(latest.current.mode==='3d'&&base?.metersPerPixel&&!base.blank&&!scene.getObjectByName('ground-base-raster')?.visible){
-          throw new Error(tx('底图正在加载，请稍后再试'));
+        // 报告三维效果图：按报告图框比例 1.95:1 重新取景渲染，场景完整入镜并铺满图框。
+        const live=get().camera;
+        if(latest.current.mode==='3d'&&live instanceof THREE.PerspectiveCamera){
+          try{
+            const aspect=1.95;
+            const fitted={...(latest.current.visual?.stress?stressView.current:orbitView.current)};
+            fitOrbitView(fitted,aspect,live.fov,sites,obstacles,props.arrays);
+            const camera=live.clone(),position=orbitPosition(fitted);
+            camera.aspect=aspect;camera.far=Math.max(camera.far,fitted.distance*3);
+            camera.position.set(position.x,position.y,position.z);
+            camera.lookAt(fitted.x,fitted.target,fitted.z);
+            camera.updateProjectionMatrix();camera.updateMatrixWorld();
+            const {x:cssWidth,y:cssHeight}=gl.getSize(new THREE.Vector2());
+            const pixelRatio=gl.getPixelRatio();
+            const maxDim=Math.min(3840,...gl.getContext().getParameter(gl.getContext().MAX_VIEWPORT_DIMS));
+            const outW=Math.max(960,Math.min(2000,maxDim));
+            const outH=Math.round(outW/aspect);
+            gl.setDrawingBufferSize(outW,outH,1);
+            let image='';
+            try{gl.render(scene,camera);image=gl.domElement.toDataURL('image/png');}
+            finally{gl.setDrawingBufferSize(cssWidth,cssHeight,pixelRatio);gl.shadowMap.needsUpdate=true;invalidate();}
+            return image;
+          }catch(error){console.error('[三维效果图] 自适应取景失败',error);}
         }
+        // 其余情况尽力而为抓取当前画面，避免材质/底图未就绪时卡在"生成中"。
         gl.render(scene,get().camera);
         return gl.domElement.toDataURL('image/png');
       }
+      if(latest.current.mode==='3d'&&!sceneReady(scene))throw new Error(tx('三维材质正在加载，请稍后再导出'));
 
       const {x:width,y:height}=gl.getSize(new THREE.Vector2());
       const pixelRatio=gl.getPixelRatio();
@@ -931,7 +928,7 @@ function Scene(input: ViewProps) {
         <Band points={footprintLines(o,.72)} width={view.current.span/size.height*5} color="#ffffff" order={11002}/>
         <Band points={footprintLines(o,.73)} width={view.current.span/size.height*2.5} color={canvasStyle.planObjectSelectedEdge} order={11003}/>
       </group>)}</>}
-      {!stress&&props.mode==='top'&&props.showSiteLabels!==false&&<PlanSiteLabels sites={sites} referenceSites={clean?sites:input.sites??sites} selectedId={props.selectedSiteId} pickedIds={props.pickedSiteIds} view={clean?.planView??planView} fitView={clean?.planView??fittedPlanView(input.focus,roof,size.width/Math.max(1,size.height))} width={size.width} height={size.height} viewRotation={effectiveRotation}/>}
+      {!stress&&props.mode==='top'&&props.showSiteLabels!==false&&<PlanSiteLabels sites={sites} selectedId={props.selectedSiteId} pickedIds={props.pickedSiteIds} view={clean?.planView??planView} width={size.width} height={size.height} viewRotation={effectiveRotation}/>}
       {!stress && props.mode === "top" && hasRaster && base && <Suspense fallback={null}><BaseImagePlane base={base} view={pdfView} pixels={base.visible!==false&&base.opacity!==0?size.width:0} visible={showRaster} opacity={(clean&&base.opacity===0?1:base.opacity)??1}/></Suspense>}
       {!stress&&props.mode==='3d'&&!!props.winterCheck?.length&&<WinterCheckOutline points={props.winterCheck}/>}
       {/* Engineering exclusion polygons belong to the plan; 3D receives actual light shadows. */}

@@ -15,8 +15,8 @@
 /* Numbered section headings */
 .report-section{margin-bottom:16px}
 .report-section-head{display:flex;align-items:baseline;gap:9px;margin:22px 0 10px;padding-bottom:7px;border-bottom:1px solid #e5e7eb}
-.report-section-num{font-size:12px;font-weight:600;color:#9ca3af}
-.report-section-head h2{margin:0;font-size:15px;font-weight:700;color:#111827}
+.report-section-num{font-size:13px;font-weight:600;color:#9ca3af}
+.report-section-head h2{margin:0;font-size:17px;line-height:1.35;font-weight:700;color:#111827}
 
 /* KPI cards */
 .layout-report-kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin:6px 0 6px}
@@ -45,8 +45,9 @@
 .layout-report-flow-node:last-child::after{content:none}
 
 /* Effect image */
-.layout-report-effect{margin:0 0 10px;display:grid;overflow:hidden;aspect-ratio:16/9}
+.layout-report-effect{margin:0;display:grid;overflow:hidden;aspect-ratio:195/100;border-radius:6px}
 .layout-report-effect img{display:block;width:100%;height:100%;object-fit:cover}
+.report-subhead{margin:14px 0 6px;padding-left:8px;border-left:3px solid #3b82d6;font-size:13px;line-height:1.4;font-weight:700;color:#111827}
 .layout-report-effect-empty{font-size:12px;color:#9ca3af}
 
 /* Notes & subtotals */
@@ -66,19 +67,30 @@
  .layout-report-dialog{width:100%;max-height:none;overflow:visible;border:0;border-radius:0;box-shadow:none;background:white;color:#111827}
  .layout-report-actions{display:none}
  .layout-report-sheet{min-height:0;padding:0}
+ .report-section-head{break-after:avoid;page-break-after:avoid;break-inside:avoid}
  .report-section-head h2{break-after:avoid;page-break-after:avoid}
+ .report-subhead{break-after:avoid;page-break-after:avoid}
  .layout-report-table{overflow:visible}
  .layout-report-table table{min-width:0}
  .layout-report-table tr{break-inside:avoid;page-break-inside:avoid}
- .layout-report-table tbody{break-inside:avoid;page-break-inside:avoid}
+ .layout-report-table tbody{break-inside:auto;page-break-inside:auto}
  .layout-report-effect,.layout-report-flow,.layout-report-kpis{break-inside:avoid;page-break-inside:avoid}
  .layout-report-subtotal,.report-key-year{print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .report-key-year td,.report-key-year th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .layout-report-kpi::before{print-color-adjust:exact;-webkit-print-color-adjust:exact}
- .report-keep-together{break-before:page;page-break-before:always;break-inside:avoid;page-break-inside:avoid}
- /* Keep a numbered heading, its note and the following table on the same printed page. */
+ .report-keep-together{break-inside:avoid;page-break-inside:avoid}
+ /* Keep the numbered heading, its note and the following table on the same printed page. */
  .report-keep-with-table .report-section-head,
  .report-keep-with-table .layout-report-note{break-after:avoid-page;page-break-after:avoid}
  .report-keep-with-table .layout-report-table{break-inside:avoid-page;page-break-inside:avoid}
  .layout-report-flow-node{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ /* Overview + 3D effect always stay together on the first page; effect height is capped to fit. */
+ .report-section-cover{break-inside:avoid;page-break-inside:avoid}
+ .layout-report-table :is(th,td){padding:4px 7px}
+ .layout-report-table table{font-size:11.5px}
+ .layout-report-table :is(th,td) small{display:inline;margin-left:5px;font-size:10px}
+ .layout-report-kpis{gap:6px;margin:2px 0 4px}
+ .layout-report-kpi{padding:8px 8px 8px 12px}
+ .layout-report-note{margin:4px 0 6px}
+ .report-subhead{margin:8px 0 4px}
 }

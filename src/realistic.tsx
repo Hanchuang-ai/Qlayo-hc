@@ -24,6 +24,7 @@ import type { RenderQuality } from './render-options';
 import type {PanelFinish,MetalRoofFinish} from './render-material-options';
 import { annexParapetHeight, defaultModule, geometry, initial, type PVArray,type SceneSite } from "./domain";
 import {tx} from './i18n';
+import {footprintCenter} from './polygon';
 
 // Synthetic material study: no product photograph, remote texture or model required.
 export function panelTexture() {
@@ -312,6 +313,37 @@ function GroundBaseImage({base}:{base?:BaseImage}){
   <meshBasicMaterial map={texture} toneMapped={false} depthWrite={false}/>
  </mesh>;
 }
+const ROOF_TAG_CSS_HEIGHT=24;
+const ROOF_TAG_FONT='600 34px "Inter Variable","Segoe UI",sans-serif';
+/** World-space billboard roof names for the 3D view and report captures (same names as the 2D plan). */
+function RoofNameTags({sites}:{sites:SceneSite[]}){
+ const camera=useThree(s=>s.camera);
+ const vp=useThree(s=>s.size);
+ const tags=useMemo(()=>sites.filter(site=>!site.shadingOnly).map((site,index)=>{
+  const name=site.name||String(site.planNumber??index+1).padStart(2,'0');
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')!;
+  ctx.font=ROOF_TAG_FONT;
+  const textW=Math.ceil(ctx.measureText(name).width),padX=24,w=textW+padX*2,h=68;
+  canvas.width=w;canvas.height=h;
+  ctx.font=ROOF_TAG_FONT;ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle='rgba(253,238,238,.93)';
+  ctx.beginPath();ctx.roundRect(2,2,w-4,h-4,20);ctx.fill();
+  ctx.strokeStyle='rgba(225,29,72,.30)';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#d0203f';ctx.fillText(name,w/2,h/2+2);
+  const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+  const center=footprintCenter({width:site.width,depth:site.depth,outline:site.outline});
+  const cy=Math.cos(site.yaw),sy=Math.sin(site.yaw);
+  const top=site.pitch?maxRoofHeight(site,site.pitch)+(site.pitch.kind==='gable'?site.wallHeight:0):(site.flatHeight??3.5)-3.5+site.wallHeight;
+  return {id:site.id,name,texture,aspect:w/h,x:site.x+center.x*cy+center.z*sy,y:top+.75,z:site.z-center.x*sy+center.z*cy};
+ }),[sites]);
+ useEffect(()=>()=>{tags.forEach(tag=>tag.texture.dispose());},[tags]);
+ if(!tags.length)return null;
+ // sizeAttenuation=false: NDC offset = scale/(2·tan(fov/2)), so this keeps a constant 24 CSS px height
+ // on screen and in report captures regardless of camera distance or output resolution.
+ const fov=(camera as T.PerspectiveCamera).isPerspectiveCamera?(camera as T.PerspectiveCamera).fov:45;
+ const sy=2*Math.tan(fov*Math.PI/360)*ROOF_TAG_CSS_HEIGHT/Math.max(1,vp.height);
+ return <group>{tags.map(tag=><sprite key={tag.id} position={[tag.x,tag.y,tag.z]} scale={[sy*tag.aspect,sy,1]} renderOrder={12000}><spriteMaterial map={tag.texture} sizeAttenuation={false} transparent depthTest={false} depthWrite={false} toneMapped={false}/></sprite>)}</group>;
+}
 export function RealisticScene({
   quality = 'standard',
   delivery = false,
@@ -499,6 +531,7 @@ export function RealisticScene({
   return (
     <MaquetteSunContext.Provider value={sun}>
       <SceneReady/>
+      {!stress&&sites&&<RoofNameTags sites={sites}/>}
       <color attach="background" args={[backgroundColor]} />
       <fog
         attach="fog"

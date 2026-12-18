@@ -176,3 +176,13 @@ it.each([[false,true],[true,true],[false,false],[true,false]])(
   const snapped=snapCarportLength(10,defaultModule,carport);
   expect(snapCarportLength(snapped,defaultModule,carport)).toBe(snapped);
  });
+
+it('邻屋冬至阴影否决的排数会记入 shadowSkipped，便于界面给出原因',()=>{
+ const blocked=()=>true;
+ const vetoed=carportLayout(roof,[],{...options,carport:{...defaultCarport,double:true},neighborBlocked:blocked});
+ expect(vetoed.count).toBe(0);
+ expect(vetoed.shadowSkipped).toBeGreaterThan(0);
+ const open=carportLayout(roof,[],{...options,carport:{...defaultCarport,double:true}});
+ expect(open.shadowSkipped).toBe(0);
+ expect(open.count).toBeGreaterThan(0);
+});
